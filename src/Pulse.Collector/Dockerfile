@@ -2,10 +2,15 @@
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute AS base
 # Ubuntu 26.04 (Resolute), CVE-2026-109518: bootstrap Ubuntu's APT fix with retries disabled, as Canonical recommends.
+# USN-9730-1: the patched glibc source packages are required in this stage.
 RUN apt-get -o Acquire::Retries=0 update \
     && apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade '?source-package(^apt$)' \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 3.2.1ubuntu0.1 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg7.0)" ge 3.2.1ubuntu0.1 \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 install -y \
+        --no-install-recommends --only-upgrade '?source-package(^glibc$)' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.43-2ubuntu2.8 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc-bin)" ge 2.43-2ubuntu2.8 \
     && rm -rf /var/lib/apt/lists/*
 # Run as a non-root user. mcr.microsoft.com/dotnet/aspnet:11.0-resolute defines APP_UID, but pinning the
 # numeric UID explicitly removes the dependency on that base-image detail and prevents the
@@ -16,12 +21,17 @@ WORKDIR /app
 EXPOSE 8080
 EXPOSE 8081
 
-FROM mcr.microsoft.com/dotnet/sdk:11.0.100-resolute AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101-resolute AS build
 # The SDK stage has an independent OS package set and needs the same bootstrap fix.
+# USN-9730-1: the patched glibc source packages are required in this stage.
 RUN apt-get -o Acquire::Retries=0 update \
     && apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade '?source-package(^apt$)' \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' apt)" ge 3.2.1ubuntu0.1 \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libapt-pkg7.0)" ge 3.2.1ubuntu0.1 \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=0 install -y \
+        --no-install-recommends --only-upgrade '?source-package(^glibc$)' \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc6)" ge 2.43-2ubuntu2.8 \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libc-bin)" ge 2.43-2ubuntu2.8 \
     && rm -rf /var/lib/apt/lists/*
 ARG BUILD_CONFIGURATION=Release
 ARG DOTNET_CLI_TELEMETRY_OPTOUT=1
