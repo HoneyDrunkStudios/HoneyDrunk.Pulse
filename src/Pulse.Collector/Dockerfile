@@ -16,7 +16,7 @@ WORKDIR /app
 EXPOSE 8080
 EXPOSE 8081
 
-FROM mcr.microsoft.com/dotnet/sdk:11.0.100-resolute AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101-resolute AS build
 # The SDK stage has an independent OS package set and needs the same bootstrap fix.
 RUN apt-get -o Acquire::Retries=0 update \
     && apt-get -o Acquire::Retries=0 install -y --no-install-recommends --only-upgrade '?source-package(^apt$)' \
