@@ -1,7 +1,7 @@
 # HoneyDrunk.Telemetry.OpenTelemetry
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
+[![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4)](https://dotnet.microsoft.com/download/dotnet/11.0)
 
 > OpenTelemetry integration for HoneyDrunk Grid Nodes. Preconfigured tracing, metrics, and logging pipelines with OTLP export and Grid context enrichment.
 
