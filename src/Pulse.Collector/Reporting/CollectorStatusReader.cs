@@ -60,8 +60,15 @@ internal sealed class CollectorStatusReader(
             [.. sinks.Select(sink => sink.State == Off ? sink : tracker.AddTotals(sink))]);
     }
 
-    private static string EndpointState(bool enabled, string? endpoint) =>
-        !enabled ? Off : string.IsNullOrWhiteSpace(endpoint) ? Incomplete : On;
+    private static string EndpointState(bool enabled, string? endpoint)
+    {
+        if (!enabled)
+        {
+            return Off;
+        }
+
+        return string.IsNullOrWhiteSpace(endpoint) ? Incomplete : On;
+    }
 
     private string TempoState(PulseCollectorOptions options) =>
         options.EnableTempoSink && Read<TempoSinkOptions>() is var sink ? EndpointState(sink.Enabled, sink.Endpoint) : Off;
