@@ -58,7 +58,7 @@ so a rotated token works without a restart. Outside `Development`, a configured 
 | `sinks[].state` | `on`, `off`, or `incomplete`: enabled, but without the endpoint or secret it needs |
 | `sinks[].evidence` | `responses`: totals are the backend's HTTP answers. `handoff`: totals are events given to the Sentry SDK, which sends later. |
 | `sinks[].accepted`, `failed` | Totals; every retry counts. PostHog batches events, so one answer covers many |
-| `sinks[].lastFailure` | `http-<status>`, `no-answer`, `not-sent` (failed or left out before a request was made; Azure Monitor takes binary protobuf only, so a JSON batch counts here) or `not-handed-over` |
+| `sinks[].lastFailure` | `http-<status>`, `no-answer`, `not-sent` (failed or left out before a request was made; Azure Monitor takes binary protobuf only, so a JSON batch counts here) or `not-handed-over`. A batch from a sender that did not sign in is not meant for Azure Monitor and does not count |
 
 Totals are held in memory. They restart with the process and cover one instance, so with several replicas each request
 may reach a different one; compare `instanceId`. The report carries no payload, source, tenant, endpoint or error text.

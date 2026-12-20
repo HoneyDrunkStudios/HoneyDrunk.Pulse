@@ -1,5 +1,6 @@
 // Copyright (c) HoneyDrunk Studios. All rights reserved.
 
+using HoneyDrunk.Pulse.Collector.Ingestion;
 using HoneyDrunk.Telemetry.Sink.AzureMonitor.Implementation;
 using HoneyDrunk.Telemetry.Sink.Loki.Implementation;
 using HoneyDrunk.Telemetry.Sink.Mimir.Implementation;
@@ -80,7 +81,7 @@ public sealed class CollectorStatusTracker(TimeProvider clock)
         TempoSink => Tempo,
         LokiSink => Loki,
         MimirSink => Mimir,
-        AzureMonitorSink => AzureMonitor,
+        AzureMonitorSink or SignedInStorageSink<AzureMonitorSink> => AzureMonitor,
         _ => null,
     };
 
