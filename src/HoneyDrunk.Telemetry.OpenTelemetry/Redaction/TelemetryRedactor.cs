@@ -47,6 +47,17 @@ public static class TelemetryRedactor
     ];
 
     /// <summary>
+    /// Determines whether a field name is a standard OpenTelemetry count of model tokens, which is a number and not a credential.
+    /// </summary>
+    /// <remarks>
+    /// The name alone proves nothing: keep the value only when it is a number, and redact anything else as a sensitive field.
+    /// </remarks>
+    /// <param name="key">The field name, matched exactly.</param>
+    /// <returns>Whether a numeric value under this name may be kept.</returns>
+    public static bool IsTokenCountKey(string key) =>
+        key is "gen_ai.usage.input_tokens" or "gen_ai.usage.output_tokens";
+
+    /// <summary>
     /// Determines whether a field name indicates credentials or personal contact information.
     /// </summary>
     /// <param name="key">The field name, matched without punctuation or case distinctions.</param>
@@ -223,7 +234,8 @@ public static class TelemetryRedactor
 
     private static object? RedactValue(string key, object? value, int depth, ref int remaining, ref bool redacted)
     {
-        if (IsSensitiveKey(key) || depth > MaximumDepth || --remaining < 0)
+        var isTokenCount = IsTokenCountKey(key) && value is int or long;
+        if ((IsSensitiveKey(key) && !isTokenCount) || depth > MaximumDepth || --remaining < 0)
         {
             return ReplaceValue(ref redacted);
         }

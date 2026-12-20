@@ -181,6 +181,13 @@ ingestion authentication configurations above for other environments.
 }
 ```
 
+### Azure Monitor
+
+Set `HoneyDrunk:Pulse:Collector:EnableAzureMonitorSink` to `true` and give each signal its address under
+`HoneyDrunk:AzureMonitor`. The collector signs in with its own Microsoft Entra identity, so there is no connection string
+or key. See the [sink's README](../HoneyDrunk.Telemetry.Sink.AzureMonitor/README.md) for the settings and the role it
+needs. Outside `Development` the collector does not start while a signal that is switched on has no address.
+
 ## Telemetry Processing
 
 ### Enrichment

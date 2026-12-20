@@ -5,6 +5,13 @@ All notable changes to HoneyDrunk.Telemetry.Sink.AzureMonitor will be documented
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- The sink now sends. It forwards OTLP traces, logs and metrics to Azure Monitor's own ingestion endpoints and signs in with the host's Microsoft Entra identity. Until now it only logged that a batch had arrived.
+- **Breaking:** configure `TracesEndpoint`, `LogsEndpoint` and `MetricsEndpoint` instead of a connection string. `AddAzureMonitorSinkWithConnectionString`, `ConnectionStringSecretKey`, `CloudRoleName`, `CloudRoleInstance` and `SamplingRatio` are removed; none of them had any effect on what was sent.
+
 ## [0.4.2] - 2026-11-05
 
 ### Changed

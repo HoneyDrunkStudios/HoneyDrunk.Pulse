@@ -5,22 +5,17 @@ namespace HoneyDrunk.Telemetry.Sink.AzureMonitor.Options;
 /// <summary>
 /// Configuration options for the Azure Monitor sink.
 /// </summary>
+/// <remarks>
+/// Each signal has its own address: the data collection endpoint, the data collection rule's immutable ID and the
+/// stream name. They are addresses, not credentials. The host signs in with its Microsoft Entra identity, which needs
+/// the <c>Monitoring Metrics Publisher</c> role on the data collection rule.
+/// </remarks>
 public sealed class AzureMonitorSinkOptions
 {
     /// <summary>
     /// The configuration section name.
     /// </summary>
     public const string SectionName = "HoneyDrunk:AzureMonitor";
-
-    /// <summary>
-    /// The Vault secret name for the Azure Monitor connection string.
-    /// </summary>
-    /// <remarks>
-    /// Uses the <c>{Provider}--{Key}</c> convention shared across the Grid (matches
-    /// <c>Resend--ApiKey</c>, <c>Twilio--AccountSid</c>, etc.). Consumers reading this secret via
-    /// <c>ISecretStore</c> must use this exact identifier.
-    /// </remarks>
-    public const string ConnectionStringSecretKey = "AzureMonitor--ConnectionString";
 
     /// <summary>
     /// Gets or sets a value indicating whether the sink is enabled.
@@ -43,27 +38,27 @@ public sealed class AzureMonitorSinkOptions
     public bool ExportLogs { get; set; } = true;
 
     /// <summary>
-    /// Gets or sets the cloud role name for Application Insights.
+    /// Gets or sets the HTTPS address that takes OTLP traces, ending in <c>/otlp/v1/traces</c>.
     /// </summary>
-    /// <remarks>
-    /// This corresponds to the service name in Application Insights.
-    /// If not set, the service.name resource attribute is used.
-    /// </remarks>
-    public string? CloudRoleName { get; set; }
+    public string? TracesEndpoint { get; set; }
 
     /// <summary>
-    /// Gets or sets the cloud role instance.
+    /// Gets or sets the HTTPS address that takes OTLP metrics, ending in <c>/otlp/v1/metrics</c>.
     /// </summary>
-    /// <remarks>
-    /// If not set, the service.instance.id resource attribute or machine name is used.
-    /// </remarks>
-    public string? CloudRoleInstance { get; set; }
+    public string? MetricsEndpoint { get; set; }
 
     /// <summary>
-    /// Gets or sets the sampling ratio (0.0 to 1.0).
+    /// Gets or sets the HTTPS address that takes OTLP logs, ending in <c>/otlp/v1/logs</c>.
     /// </summary>
-    /// <remarks>
-    /// Default is 1.0 (100% sampling). Set to a lower value to reduce telemetry volume.
-    /// </remarks>
-    public double SamplingRatio { get; set; } = 1.0;
+    public string? LogsEndpoint { get; set; }
+
+    /// <summary>
+    /// Gets or sets the HTTP client timeout in seconds.
+    /// </summary>
+    public int TimeoutSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// Gets or sets the maximum number of attempts for one batch.
+    /// </summary>
+    public int MaxRetries { get; set; } = 3;
 }

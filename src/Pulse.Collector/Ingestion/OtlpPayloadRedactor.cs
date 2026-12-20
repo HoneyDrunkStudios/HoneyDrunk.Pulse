@@ -8,6 +8,7 @@ using OpenTelemetry.Proto.Collector.Metrics.V1;
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using OpenTelemetry.Proto.Common.V1;
 using System.Collections;
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -80,7 +81,8 @@ public static class OtlpPayloadRedactor
     private static void RedactMessage(IMessage message, int depth)
     {
         ValidateDepth(depth);
-        if (message is KeyValue attribute && TelemetryRedactor.IsSensitiveKey(attribute.Key))
+        if (message is KeyValue attribute && TelemetryRedactor.IsSensitiveKey(attribute.Key)
+            && !(TelemetryRedactor.IsTokenCountKey(attribute.Key) && attribute.Value?.ValueCase == AnyValue.ValueOneofCase.IntValue))
         {
             // Keys are producer-controlled text too; the fast path must sanitize both sides.
             attribute.Key = TelemetryRedactor.RedactText(attribute.Key) ?? string.Empty;
@@ -130,6 +132,13 @@ public static class OtlpPayloadRedactor
         }
     }
 
+    // OTLP JSON writes a 64-bit integer as a string, so the text itself must be a number.
+    private static bool IsJsonInteger(JsonNode? value) =>
+        value is JsonObject { Count: 1 } wrapper
+        && wrapper["intValue"] is JsonValue number
+        && (number.TryGetValue<long>(out _)
+            || (number.TryGetValue<string>(out var text) && long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out _)));
+
     private static void RedactJsonArray(JsonArray array, int depth)
     {
         for (var index = 0; index < array.Count; index++)
@@ -148,7 +157,8 @@ public static class OtlpPayloadRedactor
     private static void RedactJsonObject(JsonObject obj, int depth)
     {
         if (obj["key"] is JsonValue key && key.TryGetValue<string>(out var attributeKey)
-            && TelemetryRedactor.IsSensitiveKey(attributeKey))
+            && TelemetryRedactor.IsSensitiveKey(attributeKey)
+            && !(TelemetryRedactor.IsTokenCountKey(attributeKey) && IsJsonInteger(obj["value"])))
         {
             obj["value"] = new JsonObject { ["stringValue"] = TelemetryRedactor.RedactedValue };
         }

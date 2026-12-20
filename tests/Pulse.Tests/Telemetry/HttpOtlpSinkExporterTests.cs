@@ -127,6 +127,34 @@ public class HttpOtlpSinkExporterTests
             new AuthenticationHeaderValue("Bearer", "tempo-token"));
     }
 
+    /// <summary>
+    /// Verifies a content type with parameters is sent instead of failing before the request leaves.
+    /// </summary>
+    /// <returns>A task representing the asynchronous test.</returns>
+    [Fact]
+    public async Task TempoExportAsync_ShouldSendAContentTypeWithParameters()
+    {
+        // Arrange
+        string? contentType = null;
+        using var handler = new CapturingHandler(request =>
+        {
+            contentType = request.Content?.Headers.ContentType?.ToString();
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        });
+        using var httpClient = new HttpClient(handler);
+        using var sink = new TempoSink(
+            httpClient,
+            new StubSecretStore(),
+            Options.Create(new TempoSinkOptions { Endpoint = "https://tempo.example/v1/traces" }),
+            NullLogger<TempoSink>.Instance);
+
+        // Act
+        await sink.ExportAsync(Encoding.UTF8.GetBytes("{}"), "application/json; charset=utf-8");
+
+        // Assert
+        contentType.Should().Be("application/json; charset=utf-8");
+    }
+
     private sealed class CapturingHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         public List<HttpRequestMessage> Requests { get; } = [];

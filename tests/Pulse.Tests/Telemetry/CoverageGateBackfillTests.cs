@@ -126,8 +126,7 @@ public sealed class CoverageGateBackfillTests
             options => options.Endpoint = "https://tempo.example.test");
         HoneyDrunk.Telemetry.Sink.AzureMonitor.Extensions.ServiceCollectionExtensions.AddAzureMonitorSink(
             services,
-            _ => { },
-            "InstrumentationKey=test");
+            _ => { });
 
         // Assert
         services.Count(descriptor => descriptor.ServiceType == typeof(ILogSink)).Should().Be(2);
