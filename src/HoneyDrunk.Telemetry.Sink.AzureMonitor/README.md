@@ -37,6 +37,20 @@ identity (`DefaultAzureCredential`, or the credential passed to `AddAzureMonitor
 | `TimeoutSeconds` | `30` | Timeout for one request |
 | `MaxRetries` | `3` | Attempts for one batch |
 
+### Metrics
+
+The sink does not convert metrics, and Application Insights' own charts need delta temporality and exponential
+histograms. The OpenTelemetry SDK sends cumulative counters and fixed buckets unless the sender changes it, so either set
+this in the service that sends the metrics, or set `ExportMetrics` to `false`:
+
+```csharp
+builder.Services.AddOpenTelemetry().WithMetrics(metrics => metrics
+    .AddView(instrument => instrument.GetType().GetGenericTypeDefinition() == typeof(Histogram<>)
+        ? new Base2ExponentialBucketHistogramConfiguration()
+        : null)
+    .AddOtlpExporter((_, reader) => reader.TemporalityPreference = MetricReaderTemporalityPreference.Delta));
+```
+
 ## Behavior
 
 - Implements `ITraceSink`, `ILogSink`, and `IMetricsSink` in a single sink, and forwards each batch unchanged.

@@ -59,12 +59,7 @@ public static class SinkValidationExtensions
             }
         }
 
-        // Azure Monitor has one address per signal, so each signal that is switched on needs its own.
-        if (options.EnableAzureMonitorSink)
-        {
-            var azureMonitorOptions = app.Services.GetRequiredService<IOptions<AzureMonitorSinkOptions>>().Value;
-            missingEndpoints.AddRange(GetMissingAzureMonitorEndpoints(azureMonitorOptions));
-        }
+        missingEndpoints.AddRange(GetMissingAzureMonitorEndpoints(app, options));
 
         if (missingEndpoints.Count > 0)
         {
@@ -88,8 +83,15 @@ public static class SinkValidationExtensions
         return app;
     }
 
-    private static IEnumerable<string> GetMissingAzureMonitorEndpoints(AzureMonitorSinkOptions options)
+    // Azure Monitor has one address per signal, so each signal that is switched on needs its own.
+    private static IEnumerable<string> GetMissingAzureMonitorEndpoints(WebApplication app, PulseCollectorOptions collectorOptions)
     {
+        if (!collectorOptions.EnableAzureMonitorSink)
+        {
+            return [];
+        }
+
+        var options = app.Services.GetRequiredService<IOptions<AzureMonitorSinkOptions>>().Value;
         var required = new Dictionary<string, string?>(StringComparer.Ordinal);
         if (options.Enabled && options.ExportTraces)
         {
