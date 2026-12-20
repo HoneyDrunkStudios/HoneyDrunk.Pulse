@@ -163,6 +163,7 @@ public sealed partial class PostHogSink : IAnalyticsSink, IDisposable
 
             // Re-add events that failed to send
             _pendingEvents.InsertRange(0, eventsToSend);
+            _options.OnSendFailed?.Invoke(ex);
         }
     }
 

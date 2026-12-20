@@ -7,6 +7,7 @@ using HoneyDrunk.Pulse.Collector.Configuration;
 using HoneyDrunk.Pulse.Collector.Endpoints;
 using HoneyDrunk.Pulse.Collector.Enrichment;
 using HoneyDrunk.Pulse.Collector.Ingestion;
+using HoneyDrunk.Pulse.Collector.Reporting;
 using HoneyDrunk.Pulse.Collector.Services;
 using HoneyDrunk.Pulse.Collector.Transport;
 using HoneyDrunk.Telemetry.Abstractions.Abstractions;
@@ -107,6 +108,9 @@ public class Program
             builder.Services.AddAzureMonitorSink(builder.Configuration);
         }
 
+        // Count what arrives and what the sinks' backends answer, for GET /v1/status
+        builder.Services.AddCollectorStatus();
+
         // Configure Transport adapter (validates environment compatibility)
         builder.ConfigureTransportAdapter(collectorOptions);
 
@@ -139,7 +143,8 @@ public class Program
                 publisher,
                 options,
                 lokiOptions,
-                logger);
+                logger,
+                sp.GetRequiredService<CollectorStatusTracker>());
         });
 
         // Add gRPC services for OTLP receiver
@@ -172,6 +177,7 @@ public class Program
 
         // Map endpoints
         app.MapHealthEndpoints();
+        app.MapStatusEndpoint(collectorOptions);
         ingestionEndpoints.MapOtlpEndpoints();
         app.MapVaultInvalidationWebhook("/internal/vault/invalidate");
 

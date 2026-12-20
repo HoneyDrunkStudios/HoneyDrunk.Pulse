@@ -63,6 +63,12 @@ public sealed class SentrySinkOptions
     public Dictionary<string, string> DefaultTags { get; } = [];
 
     /// <summary>
+    /// Gets or sets a callback for an event the Sentry SDK took. The SDK sends it later, so this is not proof of
+    /// delivery. It is not called for an event with nothing to report, or one the SDK dropped. It must not throw.
+    /// </summary>
+    public Action? OnCaptured { get; set; }
+
+    /// <summary>
     /// Validates the options and throws if invalid.
     /// </summary>
     /// <exception cref="InvalidOperationException">Thrown when required options are missing.</exception>

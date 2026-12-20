@@ -62,16 +62,16 @@ public sealed partial class SentrySink(
 
         if (errorEvent.Exception is not null)
         {
-            SentrySdk.CaptureException(errorEvent.Exception);
+            ReportCaptured(SentrySdk.CaptureException(errorEvent.Exception));
         }
         else if (CreateExceptionEvent(errorEvent) is { } sentryEvent)
         {
-            SentrySdk.CaptureEvent(sentryEvent);
+            ReportCaptured(SentrySdk.CaptureEvent(sentryEvent));
         }
         else if (!string.IsNullOrEmpty(errorEvent.Message))
         {
             var sentryLevel = MapSeverityToSentryLevel(errorEvent.Severity);
-            SentrySdk.CaptureMessage(errorEvent.Message, sentryLevel);
+            ReportCaptured(SentrySdk.CaptureMessage(errorEvent.Message, sentryLevel));
         }
     }
 
@@ -103,7 +103,7 @@ public sealed partial class SentrySink(
             ApplyDefaultTags(scope);
         });
 
-        SentrySdk.CaptureException(exception);
+        ReportCaptured(SentrySdk.CaptureException(exception));
     }
 
     /// <inheritdoc />
@@ -124,7 +124,7 @@ public sealed partial class SentrySink(
         SentrySdk.ConfigureScope(ApplyDefaultTags);
 
         var sentryLevel = MapSeverityToSentryLevel(severity);
-        SentrySdk.CaptureMessage(message, sentryLevel);
+        ReportCaptured(SentrySdk.CaptureMessage(message, sentryLevel));
     }
 
     /// <inheritdoc />
@@ -151,6 +151,14 @@ public sealed partial class SentrySink(
         _sentryDisposable?.Dispose();
         _initializationLock.Dispose();
         _disposed = true;
+    }
+
+    private void ReportCaptured(SentryId id)
+    {
+        if (id != SentryId.Empty)
+        {
+            _options.OnCaptured?.Invoke();
+        }
     }
 
     private async Task EnsureInitializedAsync(CancellationToken cancellationToken)

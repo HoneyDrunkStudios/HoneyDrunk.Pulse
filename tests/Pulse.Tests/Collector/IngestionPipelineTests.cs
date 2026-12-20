@@ -5,6 +5,7 @@ using HoneyDrunk.Kernel.Abstractions.Context;
 using HoneyDrunk.Pulse.Collector.Configuration;
 using HoneyDrunk.Pulse.Collector.Enrichment;
 using HoneyDrunk.Pulse.Collector.Ingestion;
+using HoneyDrunk.Pulse.Collector.Reporting;
 using HoneyDrunk.Pulse.Collector.Transport;
 using HoneyDrunk.Pulse.Contracts.Events;
 using HoneyDrunk.Telemetry.Abstractions.Abstractions;
@@ -224,7 +225,8 @@ public class IngestionPipelineTests
             _publisher,
             disabledOptions,
             lokiOptions: null,
-            NullLogger<IngestionPipeline>.Instance);
+            NullLogger<IngestionPipeline>.Instance,
+            new CollectorStatusTracker(TimeProvider.System));
 
         var events = new List<TelemetryEvent>
         {
@@ -283,7 +285,8 @@ public class IngestionPipelineTests
             _publisher,
             disabledOptions,
             lokiOptions: null,
-            NullLogger<IngestionPipeline>.Instance);
+            NullLogger<IngestionPipeline>.Instance,
+            new CollectorStatusTracker(TimeProvider.System));
 
         var errorEvent = ErrorEvent.FromException(new InvalidOperationException("Test"));
 
@@ -317,7 +320,8 @@ public class IngestionPipelineTests
             _publisher,
             disabledOptions,
             lokiOptions: null,
-            NullLogger<IngestionPipeline>.Instance);
+            NullLogger<IngestionPipeline>.Instance,
+            new CollectorStatusTracker(TimeProvider.System));
 
         // Act
         await pipeline.ProcessTracesAsync(5, "test-service", "node-1");
@@ -344,7 +348,8 @@ public class IngestionPipelineTests
             _publisher,
             _options,
             lokiOptions: null,
-            NullLogger<IngestionPipeline>.Instance);
+            NullLogger<IngestionPipeline>.Instance,
+            new CollectorStatusTracker(TimeProvider.System));
 
         var events = new List<TelemetryEvent>
         {
@@ -519,7 +524,8 @@ public class IngestionPipelineTests
             _publisher,
             _options,
             lokiOptions: null,
-            logger ?? NullLogger<IngestionPipeline>.Instance);
+            logger ?? NullLogger<IngestionPipeline>.Instance,
+            new CollectorStatusTracker(TimeProvider.System));
     }
 
     private sealed class CapturingLogger : ILogger<IngestionPipeline>

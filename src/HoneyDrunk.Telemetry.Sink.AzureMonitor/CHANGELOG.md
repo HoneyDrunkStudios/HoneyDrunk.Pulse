@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `AzureMonitorSinkOptions.OnBatchSkipped`: a callback for a batch that was left out because it is not binary protobuf
+
 ### Changed
 
 - The sink now sends. It forwards OTLP traces, logs and metrics to Azure Monitor's own ingestion endpoints and signs in with the host's Microsoft Entra identity. Until now it only logged that a batch had arrived.

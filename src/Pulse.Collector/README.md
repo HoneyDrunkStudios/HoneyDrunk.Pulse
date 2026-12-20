@@ -43,6 +43,26 @@ For deployment guidance and examples of pointing OTel SDK exporters at the colle
 | `/health/ready` | Readiness check (detailed) |
 | `/health/live` | Liveness probe (Kubernetes / Container Apps) |
 
+## Status Report
+
+`GET /v1/status` is the collector's read-only report on itself, for an operator console. It exists only when
+`StatusReadTokenSecretName` names a Vault secret, and it answers only that secret's value as a bearer token. The token
+is separate from ingestion authentication: a telemetry producer's token does not open it. It is read on every request,
+so a rotated token works without a restart. Outside `Development`, a configured secret that is missing stops startup.
+
+| Field | Meaning |
+|-------|---------|
+| `schemaVersion` | `1` |
+| `instanceId`, `startedAt` | The process that answered and when it started |
+| `signals[]` | Batches and items received, and when the last batch arrived |
+| `sinks[].state` | `on`, `off`, or `incomplete`: enabled, but without the endpoint or secret it needs |
+| `sinks[].evidence` | `responses`: totals are the backend's HTTP answers. `handoff`: totals are events given to the Sentry SDK, which sends later. |
+| `sinks[].accepted`, `failed` | Totals; every retry counts. PostHog batches events, so one answer covers many |
+| `sinks[].lastFailure` | `http-<status>`, `no-answer`, `not-sent` (failed or left out before a request was made; Azure Monitor takes binary protobuf only, so a JSON batch counts here) or `not-handed-over` |
+
+Totals are held in memory. They restart with the process and cover one instance, so with several replicas each request
+may reach a different one; compare `instanceId`. The report carries no payload, source, tenant, endpoint or error text.
+
 ## Configuration
 
 ### Required Secrets (via Vault)
