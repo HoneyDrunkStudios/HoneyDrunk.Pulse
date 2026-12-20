@@ -16,7 +16,7 @@ namespace HoneyDrunk.Pulse.Tests.Collector;
 /// <summary>
 /// Runs the real collector host with JWT validation and in-memory test-only signing keys.
 /// </summary>
-public sealed class AuthenticatedCollectorWebApplicationFactory : CollectorWebApplicationFactory
+public class AuthenticatedCollectorWebApplicationFactory : CollectorWebApplicationFactory
 {
     private const string Authority = "https://identity.example.com";
     private const string Audience = "pulse-ingestion";
@@ -32,13 +32,22 @@ public sealed class AuthenticatedCollectorWebApplicationFactory : CollectorWebAp
     /// Initializes a new instance of the <see cref="AuthenticatedCollectorWebApplicationFactory"/> class.
     /// </summary>
     public AuthenticatedCollectorWebApplicationFactory()
+        : this(requireAuthentication: true)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="AuthenticatedCollectorWebApplicationFactory"/> class.
+    /// </summary>
+    /// <param name="requireAuthentication">Whether every sender must sign in.</param>
+    protected AuthenticatedCollectorWebApplicationFactory(bool requireAuthentication)
     {
         // Program binds collector options before WebApplicationFactory's host configuration callbacks.
         // Match the base fixture's capture-and-restore approach so authentication is enabled at binding time.
         _previousRequireAuthentication = Environment.GetEnvironmentVariable(RequireAuthenticationVariable);
         _previousAuthority = Environment.GetEnvironmentVariable(AuthorityVariable);
         _previousAudience = Environment.GetEnvironmentVariable(AudienceVariable);
-        Environment.SetEnvironmentVariable(RequireAuthenticationVariable, "true");
+        Environment.SetEnvironmentVariable(RequireAuthenticationVariable, requireAuthentication ? "true" : "false");
         Environment.SetEnvironmentVariable(AuthorityVariable, Authority);
         Environment.SetEnvironmentVariable(AudienceVariable, Audience);
     }

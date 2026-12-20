@@ -58,7 +58,7 @@ so a rotated token works without a restart. Outside `Development`, a configured 
 | `sinks[].state` | `on`, `off`, or `incomplete`: enabled, but without the endpoint or secret it needs |
 | `sinks[].evidence` | `responses`: totals are the backend's HTTP answers. `handoff`: totals are events given to the Sentry SDK, which sends later. |
 | `sinks[].accepted`, `failed` | Totals; every retry counts. PostHog batches events, so one answer covers many |
-| `sinks[].lastFailure` | `http-<status>`, `no-answer`, `not-sent` (failed or left out before a request was made; Azure Monitor takes binary protobuf only, so a JSON batch counts here) or `not-handed-over` |
+| `sinks[].lastFailure` | `http-<status>`, `no-answer`, `not-sent` (failed or left out before a request was made; Azure Monitor takes binary protobuf only, so a JSON batch counts here) or `not-handed-over`. A batch from a sender that did not sign in is not meant for Azure Monitor and does not count |
 
 Totals are held in memory. They restart with the process and cover one instance, so with several replicas each request
 may reach a different one; compare `instanceId`. The report carries no payload, source, tenant, endpoint or error text.
@@ -149,6 +149,20 @@ gateway covers all eight ingestion routes before opting out. Merely running on a
 private network, using Container Apps, or sending identity headers does not establish
 authentication. Do not use this opt-out for a publicly reachable collector.
 
+#### Optional sign-in with the Azure Monitor sink
+
+Azure Monitor charges per stored gigabyte, so the collector stores there only what a signed-in sender sends. While
+`EnableAzureMonitorSink` is `true`, set `OtlpAuthenticationAuthority` and `OtlpAuthenticationAudience` even when
+`RequireOtlpAuthentication` is `false`. The collector does not start without them. Then:
+
+| Sender | Answer | Azure Monitor | Other sinks |
+|--------|--------|---------------|-------------|
+| Valid token | Accepted | Stored | Forwarded |
+| No token | Accepted | Not stored | Forwarded |
+| Token that fails validation | 401 | Not stored | Not forwarded |
+
+Use this while some senders cannot sign in yet, and set `RequireOtlpAuthentication` to `true` when all of them can.
+
 Development retains anonymous ingestion by default. Restart the collector after changing
 these settings. Keep token acquisition credentials out of committed configuration and logs.
 
@@ -186,7 +200,9 @@ ingestion authentication configurations above for other environments.
 Set `HoneyDrunk:Pulse:Collector:EnableAzureMonitorSink` to `true` and give each signal its address under
 `HoneyDrunk:AzureMonitor`. The collector signs in with its own Microsoft Entra identity, so there is no connection string
 or key. See the [sink's README](../HoneyDrunk.Telemetry.Sink.AzureMonitor/README.md) for the settings and the role it
-needs. Outside `Development` the collector does not start while a signal that is switched on has no address.
+needs. Only signed-in senders are stored; see
+[optional sign-in](#optional-sign-in-with-the-azure-monitor-sink). Outside `Development` the collector does not start
+while a signal that is switched on has no address.
 
 ## Telemetry Processing
 

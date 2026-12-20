@@ -25,6 +25,9 @@ public class StatusEndpointTests
 {
     private static readonly Uri StatusUri = new("/v1/status", UriKind.Relative);
 
+    // One span named "a", in protobuf.
+    private static readonly byte[] OneSpan = [0x0A, 0x07, 0x12, 0x05, 0x12, 0x03, 0x2A, 0x01, 0x61];
+
     /// <summary>Without a configured read token the route does not exist.</summary>
     /// <returns>The test task.</returns>
     [Fact]
@@ -244,10 +247,10 @@ public class StatusEndpointTests
         using var factory = AnswerAzureMonitor(root, answer);
         using var client = factory.CreateClient();
 
-        // One span named "a", as JSON or as the same OTLP message in protobuf.
+        // One span named "a", as JSON or as the same OTLP message in protobuf. Only a signed-in sender's batch is stored.
         using var ingested = contentType == "application/json"
-            ? await PostTracesAsync(client)
-            : await PostAsync(client, "/otlp/v1/traces", [0x0A, 0x07, 0x12, 0x05, 0x12, 0x03, 0x2A, 0x01, 0x61], contentType);
+            ? await PostTracesAsync(client, root.CreateAccessToken())
+            : await PostAsync(client, "/otlp/v1/traces", OneSpan, contentType, root.CreateAccessToken());
         using var report = await ReadReportAsync(client);
 
         ingested.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -257,23 +260,56 @@ public class StatusEndpointTests
         sink.GetProperty("lastFailure").GetString().Should().Be(lastFailure);
     }
 
+    /// <summary>An export that fails inside the Azure Monitor sink is counted under its name, although the sink is wrapped.</summary>
+    /// <returns>The test task.</returns>
+    [Fact]
+    public async Task Status_WhenAzureMonitorHasABadAddress_ReportsNotSent()
+    {
+        using var root = new StatusCollectorWebApplicationFactory();
+        using var factory = AnswerAzureMonitor(root, HttpStatusCode.OK, options => options.TracesEndpoint = "not-an-address");
+        using var client = factory.CreateClient();
+
+        using var ingested = await PostAsync(client, "/otlp/v1/traces", OneSpan, "application/x-protobuf", root.CreateAccessToken());
+        using var report = await ReadReportAsync(client);
+
+        Sink(report, "azure-monitor").GetProperty("lastFailure").GetString().Should().Be("not-sent");
+    }
+
+    /// <summary>A batch from a sender that did not sign in is not meant for Azure Monitor, so it counts neither way.</summary>
+    /// <returns>The test task.</returns>
+    [Fact]
+    public async Task Status_AfterAnAnonymousBatch_CountsNothingForAzureMonitor()
+    {
+        using var root = new StatusCollectorWebApplicationFactory();
+        using var factory = AnswerAzureMonitor(root, HttpStatusCode.OK);
+        using var client = factory.CreateClient();
+
+        using var ingested = await PostAsync(client, "/otlp/v1/traces", OneSpan, "application/x-protobuf");
+        using var report = await ReadReportAsync(client);
+
+        ingested.StatusCode.Should().Be(HttpStatusCode.OK);
+        Sink(report, "azure-monitor").GetProperty("accepted").GetInt64().Should().Be(0);
+        Sink(report, "azure-monitor").GetProperty("failed").GetInt64().Should().Be(0);
+    }
+
     private static async Task<JsonDocument> ReadReportAsync(HttpClient client)
     {
         using var response = await GetAsync(client, StatusCollectorWebApplicationFactory.ReadToken);
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
     }
 
-    private static Task<HttpResponseMessage> PostTracesAsync(HttpClient client) => PostAsync(
-        client, "/otlp/v1/traces", """{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"a"},{"name":"b"}]}]}]}"""u8);
+    private static Task<HttpResponseMessage> PostTracesAsync(HttpClient client, string? token = null) => PostAsync(
+        client, "/otlp/v1/traces", """{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"a"},{"name":"b"}]}]}]}"""u8, token);
 
-    private static Task<HttpResponseMessage> PostAsync(HttpClient client, string path, ReadOnlySpan<byte> json) =>
-        PostAsync(client, path, json.ToArray());
+    private static Task<HttpResponseMessage> PostAsync(HttpClient client, string path, ReadOnlySpan<byte> json, string? token = null) =>
+        PostAsync(client, path, json.ToArray(), "application/json", token);
 
-    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, byte[] batch, string contentType = "application/json")
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, byte[] batch, string contentType, string? token = null)
     {
-        using var body = new ByteArrayContent(batch);
-        body.Headers.ContentType = new MediaTypeHeaderValue(contentType);
-        return await client.PostAsync(new Uri(path, UriKind.Relative), body);
+        using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative)) { Content = new ByteArrayContent(batch) };
+        request.Content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        request.Headers.Authorization = token is null ? null : new AuthenticationHeaderValue("Bearer", token);
+        return await client.SendAsync(request);
     }
 
     private static WebApplicationFactory<Pulse.Collector.Program> AnswerTempo(

@@ -118,4 +118,10 @@ public sealed class PulseCollectorOptions
     /// Gets or sets the processing timeout in seconds.
     /// </summary>
     public int ProcessingTimeoutSeconds { get; set; } = 30;
+
+    /// <summary>
+    /// Gets a value indicating whether the collector checks the tokens of senders that present one.
+    /// It must when every sender has to sign in, and when the Azure Monitor sink stores only what signed-in senders send.
+    /// </summary>
+    internal bool UsesOtlpAuthentication => RequireOtlpAuthentication || EnableAzureMonitorSink;
 }

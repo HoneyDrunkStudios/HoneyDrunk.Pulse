@@ -8,9 +8,9 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 namespace HoneyDrunk.Pulse.Tests.Collector;
 
 /// <summary>
-/// Runs the real collector host with a status read token and chosen sink settings.
+/// Runs the real collector host with a status read token, optional sign-in and chosen sink settings.
 /// </summary>
-public sealed class StatusCollectorWebApplicationFactory : CollectorWebApplicationFactory
+public sealed class StatusCollectorWebApplicationFactory : AuthenticatedCollectorWebApplicationFactory
 {
     /// <summary>The status read token the fixture's Vault holds.</summary>
     public const string ReadToken = "fixture-status-read-token";
@@ -24,6 +24,7 @@ public sealed class StatusCollectorWebApplicationFactory : CollectorWebApplicati
     /// Initializes a new instance of the <see cref="StatusCollectorWebApplicationFactory"/> class.
     /// </summary>
     public StatusCollectorWebApplicationFactory()
+        : base(requireAuthentication: false)
     {
         _store = new DictionarySecretStore(_secrets);
 

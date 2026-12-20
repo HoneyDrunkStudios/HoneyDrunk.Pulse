@@ -13,6 +13,7 @@ using HoneyDrunk.Pulse.Collector.Transport;
 using HoneyDrunk.Telemetry.Abstractions.Abstractions;
 using HoneyDrunk.Telemetry.OpenTelemetry.Extensions;
 using HoneyDrunk.Telemetry.Sink.AzureMonitor.Extensions;
+using HoneyDrunk.Telemetry.Sink.AzureMonitor.Implementation;
 using HoneyDrunk.Telemetry.Sink.Loki.Extensions;
 using HoneyDrunk.Telemetry.Sink.Loki.Options;
 using HoneyDrunk.Telemetry.Sink.Mimir.Extensions;
@@ -106,6 +107,7 @@ public class Program
         if (collectorOptions.EnableAzureMonitorSink)
         {
             builder.Services.AddAzureMonitorSink(builder.Configuration);
+            builder.Services.AddHttpContextAccessor();
         }
 
         // Count what arrives and what the sinks' backends answer, for GET /v1/status
@@ -132,6 +134,14 @@ public class Program
             var options = sp.GetRequiredService<IOptions<PulseCollectorOptions>>();
             var lokiOptions = sp.GetService<IOptions<LokiSinkOptions>>();
             var logger = sp.GetRequiredService<ILogger<IngestionPipeline>>();
+
+            if (sp.GetService<AzureMonitorSink>() is { } azureMonitorSink)
+            {
+                var storage = new SignedInStorageSink<AzureMonitorSink>(azureMonitorSink, sp.GetRequiredService<IHttpContextAccessor>());
+                traceSinks = traceSinks.Where(sink => sink is not AzureMonitorSink).Append(storage);
+                logSinks = logSinks.Where(sink => sink is not AzureMonitorSink).Append(storage);
+                metricsSinks = metricsSinks.Where(sink => sink is not AzureMonitorSink).Append(storage);
+            }
 
             return new IngestionPipeline(
                 enricher,
@@ -168,7 +178,7 @@ public class Program
 
         // Apply one policy to every ingestion protocol, without changing health or Vault webhook auth.
         var ingestionEndpoints = app.MapGroup(string.Empty);
-        if (collectorOptions.RequireOtlpAuthentication)
+        if (collectorOptions.UsesOtlpAuthentication)
         {
             app.UseAuthentication();
             app.UseAuthorization();
