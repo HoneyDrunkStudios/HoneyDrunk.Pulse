@@ -92,9 +92,8 @@ public sealed class SignedInStorageTests(SignedInStorageCollectorFactory factory
             factory.CreateAccessToken(useUntrustedKey: true),
         ];
 
-        foreach (var token in tokens)
+        foreach (var request in tokens.Select(static token => CreateRequest("traces", token)))
         {
-            using var request = CreateRequest("traces", token);
             var (status, stored) = await SendAsync(request);
 
             status.Should().Be(HttpStatusCode.Unauthorized);

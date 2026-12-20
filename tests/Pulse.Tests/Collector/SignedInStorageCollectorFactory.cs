@@ -71,7 +71,10 @@ public sealed class SignedInStorageCollectorFactory : AuthenticatedCollectorWebA
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             stored.Enqueue(request.RequestUri!.AbsolutePath);
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            return Task.FromResult(Accepted());
         }
+
+        // A new response; whoever sent the request disposes it.
+        private static HttpResponseMessage Accepted() => new(HttpStatusCode.OK);
     }
 }
