@@ -33,7 +33,6 @@ internal sealed class CollectorStatusReader(
     private const string Incomplete = "incomplete";
     private const string Responses = "responses";
     private const string Handoff = "handoff";
-    private const string NoEvidence = "none";
 
     /// <summary>Makes the report.</summary>
     /// <returns>The report.</returns>
@@ -47,7 +46,7 @@ internal sealed class CollectorStatusReader(
             new(CollectorStatusTracker.Mimir, MimirState(options), Responses, [CollectorStatusTracker.Metrics]),
             new(CollectorStatusTracker.Sentry, await SentryStateAsync(options).ConfigureAwait(false), Handoff, [CollectorStatusTracker.Errors]),
             new(CollectorStatusTracker.PostHog, await PostHogStateAsync(options).ConfigureAwait(false), Responses, [CollectorStatusTracker.Analytics]),
-            new(CollectorStatusTracker.AzureMonitor, AzureMonitorState(options), NoEvidence, [CollectorStatusTracker.Traces, CollectorStatusTracker.Metrics, CollectorStatusTracker.Logs]),
+            AzureMonitorStatus(options),
         };
 
         return new CollectorStatusReport(
@@ -79,8 +78,29 @@ internal sealed class CollectorStatusReader(
     private string MimirState(PulseCollectorOptions options) =>
         options.EnableMimirSink && Read<MimirSinkOptions>() is var sink ? EndpointState(sink.Enabled, sink.Endpoint) : Off;
 
-    private string AzureMonitorState(PulseCollectorOptions options) =>
-        options.EnableAzureMonitorSink && Read<AzureMonitorSinkOptions>().Enabled ? On : Off;
+    // Azure Monitor has a switch and an address for each signal.
+    private SinkStatus AzureMonitorStatus(PulseCollectorOptions options)
+    {
+        var sink = Read<AzureMonitorSinkOptions>();
+        (string name, bool enabled, string? endpoint)[] signals =
+        [
+            (name: CollectorStatusTracker.Traces, enabled: sink.ExportTraces, endpoint: sink.TracesEndpoint),
+            (name: CollectorStatusTracker.Metrics, enabled: sink.ExportMetrics, endpoint: sink.MetricsEndpoint),
+            (name: CollectorStatusTracker.Logs, enabled: sink.ExportLogs, endpoint: sink.LogsEndpoint),
+        ];
+        var exported = signals.Where(signal => signal.enabled).ToList();
+        var state = On;
+        if (!options.EnableAzureMonitorSink || !sink.Enabled || exported.Count == 0)
+        {
+            state = Off;
+        }
+        else if (exported.Exists(signal => string.IsNullOrWhiteSpace(signal.endpoint)))
+        {
+            state = Incomplete;
+        }
+
+        return new SinkStatus(CollectorStatusTracker.AzureMonitor, state, Responses, [.. exported.Select(signal => signal.name)]);
+    }
 
     private async Task<string> SentryStateAsync(PulseCollectorOptions options) =>
         options.EnableSentrySink && Read<SentrySinkOptions>() is { Enabled: true } sink

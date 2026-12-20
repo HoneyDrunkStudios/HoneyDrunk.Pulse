@@ -1,6 +1,8 @@
 // Copyright (c) HoneyDrunk Studios. All rights reserved.
 
 using HoneyDrunk.Pulse.Collector.Configuration;
+using HoneyDrunk.Telemetry.Sink.AzureMonitor.Implementation;
+using HoneyDrunk.Telemetry.Sink.AzureMonitor.Options;
 using HoneyDrunk.Telemetry.Sink.Loki.Implementation;
 using HoneyDrunk.Telemetry.Sink.Mimir.Implementation;
 using HoneyDrunk.Telemetry.Sink.PostHog.Implementation;
@@ -39,12 +41,15 @@ public static class CollectorStatusExtensions
         services.CountResponses(nameof(LokiSink), CollectorStatusTracker.Loki);
         services.CountResponses(nameof(MimirSink), CollectorStatusTracker.Mimir);
         services.CountResponses(nameof(PostHogSink), CollectorStatusTracker.PostHog);
+        services.CountResponses(nameof(AzureMonitorSink), CollectorStatusTracker.AzureMonitor);
 
-        // These two sinks keep a failure, or a skipped event, to themselves, so they report through their options.
+        // These sinks keep a failure, or what they skip, to themselves, so they report through their options.
         services.AddOptions<PostHogSinkOptions>().Configure<CollectorStatusTracker>((options, tracker) =>
             options.OnSendFailed = error => tracker.RecordNotSent(CollectorStatusTracker.PostHog, error));
         services.AddOptions<SentrySinkOptions>().Configure<CollectorStatusTracker>((options, tracker) =>
             options.OnCaptured = () => tracker.RecordHandedOver(CollectorStatusTracker.Sentry));
+        services.AddOptions<AzureMonitorSinkOptions>().Configure<CollectorStatusTracker>((options, tracker) =>
+            options.OnBatchSkipped = () => tracker.RecordNotSent(CollectorStatusTracker.AzureMonitor));
         return services;
     }
 

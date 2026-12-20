@@ -76,6 +76,7 @@ public sealed partial class AzureMonitorSink(
             || !string.Equals(mediaType.MediaType, ProtobufMediaType, StringComparison.OrdinalIgnoreCase))
         {
             LogNotProtobuf(signal);
+            _options.OnBatchSkipped?.Invoke();
             return;
         }
 

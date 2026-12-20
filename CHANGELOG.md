@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- Pulse.Collector: an optional `GET /v1/status` report, off unless `StatusReadTokenSecretName` is set. It says what one collector instance has received since it started, which sinks can send, and what their backends answered, so a refused export shows as a failure
+- PostHog, Sentry and Azure Monitor sinks: optional `OnSendFailed`, `OnCaptured` and `OnBatchSkipped` callbacks in their options, which the status report uses for what those sinks do not throw
+
 ### Changed
 
 - The Azure Monitor sink now forwards OTLP to Azure Monitor with the host's Microsoft Entra identity. It no longer uses a connection string, so `AzureMonitor--ConnectionString` is not read. See the [package changelog](src/HoneyDrunk.Telemetry.Sink.AzureMonitor/CHANGELOG.md) for the breaking registration and option changes.
@@ -55,10 +60,6 @@
 
 ## Unreleased
 
-### Added
-
-- Pulse.Collector: an optional `GET /v1/status` report, off unless `StatusReadTokenSecretName` is set. It says what one collector instance has received since it started, which sinks can send, and what their backends answered, so a refused export shows as a failure
-- PostHog and Sentry sinks: optional `OnSendFailed` and `OnCaptured` callbacks in their options, which the status report uses for what those sinks do not throw
 
 ### Security
 

@@ -8,8 +8,8 @@ namespace HoneyDrunk.Pulse.Collector.Reporting;
 /// <param name="Name">The sink name.</param>
 /// <param name="State">Whether the sink is <c>on</c>, <c>off</c> or <c>incomplete</c> (on, but missing a setting it needs).</param>
 /// <param name="Evidence">
-/// What the totals count: <c>responses</c> are the backend's own HTTP answers, <c>handoff</c> means handed to a client
-/// library that sends later, and <c>none</c> means the sink forwards nothing.
+/// What the totals count: <c>responses</c> are the backend's own HTTP answers, and <c>handoff</c> means handed to a
+/// client library that sends later.
 /// </param>
 /// <param name="Signals">The signals the sink takes.</param>
 /// <param name="Accepted">The number of successes.</param>

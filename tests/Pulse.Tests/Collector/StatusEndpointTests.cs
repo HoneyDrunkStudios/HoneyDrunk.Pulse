@@ -2,6 +2,8 @@
 
 using AwesomeAssertions;
 using HoneyDrunk.Telemetry.Abstractions.Abstractions;
+using HoneyDrunk.Telemetry.Sink.AzureMonitor.Implementation;
+using HoneyDrunk.Telemetry.Sink.AzureMonitor.Options;
 using HoneyDrunk.Telemetry.Sink.Sentry.Options;
 using HoneyDrunk.Telemetry.Sink.Tempo.Implementation;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -198,6 +200,63 @@ public class StatusEndpointTests
         Sink(taken, "sentry").GetProperty("accepted").GetInt64().Should().Be(1);
     }
 
+    /// <summary>Azure Monitor needs an address for every signal that is switched on, and is off without any signal.</summary>
+    /// <param name="exportLogs">Whether logs, which have no address here, are switched on.</param>
+    /// <param name="exportTraces">Whether traces, which have an address, are switched on.</param>
+    /// <param name="state">The expected state.</param>
+    /// <returns>The test task.</returns>
+    [Theory]
+    [InlineData(false, true, "on")]
+    [InlineData(true, true, "incomplete")]
+    [InlineData(false, false, "off")]
+    public async Task Status_ReportsAzureMonitorsSignals(bool exportLogs, bool exportTraces, string state)
+    {
+        using var root = new StatusCollectorWebApplicationFactory();
+        using var factory = AnswerAzureMonitor(root, HttpStatusCode.OK, options =>
+        {
+            options.ExportLogs = exportLogs;
+            options.ExportTraces = exportTraces;
+        });
+        using var client = factory.CreateClient();
+
+        using var report = await ReadReportAsync(client);
+
+        State(report, "azure-monitor").Should().Be(state);
+        Sink(report, "azure-monitor").GetProperty("evidence").GetString().Should().Be("responses");
+        Sink(report, "azure-monitor").GetProperty("signals").EnumerateArray().Select(signal => signal.GetString())
+            .Should().Equal(new[] { exportTraces ? "traces" : null, exportLogs ? "logs" : null }.OfType<string>());
+    }
+
+    /// <summary>Azure Monitor's answer is counted, and so is a JSON batch, which it cannot take and is never sent.</summary>
+    /// <param name="contentType">The batch's content type.</param>
+    /// <param name="answer">Azure Monitor's answer.</param>
+    /// <param name="accepted">The expected successes.</param>
+    /// <param name="lastFailure">The expected failure code.</param>
+    /// <returns>The test task.</returns>
+    [Theory]
+    [InlineData("application/x-protobuf", HttpStatusCode.OK, 1, null)]
+    [InlineData("application/x-protobuf", HttpStatusCode.Forbidden, 0, "http-403")]
+    [InlineData("application/json", HttpStatusCode.OK, 0, "not-sent")]
+    public async Task Status_AfterAzureMonitorExport_ReportsWhatHappened(
+        string contentType, HttpStatusCode answer, long accepted, string? lastFailure)
+    {
+        using var root = new StatusCollectorWebApplicationFactory();
+        using var factory = AnswerAzureMonitor(root, answer);
+        using var client = factory.CreateClient();
+
+        // One span named "a", as JSON or as the same OTLP message in protobuf.
+        using var ingested = contentType == "application/json"
+            ? await PostTracesAsync(client)
+            : await PostAsync(client, "/otlp/v1/traces", [0x0A, 0x07, 0x12, 0x05, 0x12, 0x03, 0x2A, 0x01, 0x61], contentType);
+        using var report = await ReadReportAsync(client);
+
+        ingested.StatusCode.Should().Be(HttpStatusCode.OK);
+        var sink = Sink(report, "azure-monitor");
+        sink.GetProperty("accepted").GetInt64().Should().Be(accepted);
+        sink.GetProperty("failed").GetInt64().Should().Be(1 - accepted);
+        sink.GetProperty("lastFailure").GetString().Should().Be(lastFailure);
+    }
+
     private static async Task<JsonDocument> ReadReportAsync(HttpClient client)
     {
         using var response = await GetAsync(client, StatusCollectorWebApplicationFactory.ReadToken);
@@ -210,10 +269,10 @@ public class StatusEndpointTests
     private static Task<HttpResponseMessage> PostAsync(HttpClient client, string path, ReadOnlySpan<byte> json) =>
         PostAsync(client, path, json.ToArray());
 
-    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, byte[] json)
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, byte[] batch, string contentType = "application/json")
     {
-        using var body = new ByteArrayContent(json);
-        body.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        using var body = new ByteArrayContent(batch);
+        body.Headers.ContentType = new MediaTypeHeaderValue(contentType);
         return await client.PostAsync(new Uri(path, UriKind.Relative), body);
     }
 
@@ -221,6 +280,25 @@ public class StatusEndpointTests
         StatusCollectorWebApplicationFactory root, HttpStatusCode? answer) =>
         root.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
             services.AddHttpClient(nameof(TempoSink)).ConfigurePrimaryHttpMessageHandler(() => new StubHandler(answer))));
+
+    // Traces only, at an address of Azure Monitor's. The sign-in is left out; it would ask Microsoft Entra for a token.
+    private static WebApplicationFactory<Pulse.Collector.Program> AnswerAzureMonitor(
+        StatusCollectorWebApplicationFactory root, HttpStatusCode answer, Action<AzureMonitorSinkOptions>? configure = null) =>
+        root.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            services.PostConfigure<AzureMonitorSinkOptions>(options =>
+            {
+                options.Enabled = true;
+                options.ExportLogs = false;
+                options.ExportMetrics = false;
+                options.TracesEndpoint = "https://dce-test.eastus2-1.ingest.monitor.azure.com/otlp/v1/traces";
+                configure?.Invoke(options);
+            });
+            services.AddHttpClient(nameof(AzureMonitorSink))
+                .ConfigureAdditionalHttpMessageHandlers((handlers, _) =>
+                    handlers.Remove(handlers.OfType<AzureMonitorTokenHandler>().Single()))
+                .ConfigurePrimaryHttpMessageHandler(() => new StubHandler(answer));
+        }));
 
     private static async Task<HttpResponseMessage> GetAsync(HttpClient client, string token)
     {

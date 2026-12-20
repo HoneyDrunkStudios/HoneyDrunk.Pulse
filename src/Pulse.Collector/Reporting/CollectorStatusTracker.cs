@@ -116,9 +116,13 @@ public sealed class CollectorStatusTracker(TimeProvider clock)
     {
         if (sink is not null && error is not (HttpRequestException or OperationCanceledException))
         {
-            _sinks[sink].Fail(clock.GetUtcNow(), NotSent);
+            RecordNotSent(sink);
         }
     }
+
+    /// <summary>Counts a batch a sink left out without asking its backend.</summary>
+    /// <param name="sink">The sink name.</param>
+    public void RecordNotSent(string sink) => _sinks[sink].Fail(clock.GetUtcNow(), NotSent);
 
     /// <summary>Counts an event a client library took to send later.</summary>
     /// <param name="sink">The sink name.</param>

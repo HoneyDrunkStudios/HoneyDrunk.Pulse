@@ -34,9 +34,11 @@ public sealed class StatusCollectorWebApplicationFactory : CollectorWebApplicati
         Set("HoneyDrunk__Pulse__Collector__EnableLokiSink", "true");
         Set("HoneyDrunk__Pulse__Collector__EnableSentrySink", "true");
         Set("HoneyDrunk__Pulse__Collector__EnablePostHogSink", "true");
+        Set("HoneyDrunk__Pulse__Collector__EnableAzureMonitorSink", "true");
         Set("HoneyDrunk__Tempo__Endpoint", "https://tempo.test/v1/traces");
         Set("HoneyDrunk__Tempo__MaxRetries", "1");
         Set("HoneyDrunk__Sentry__Enabled", "false");
+        Set("HoneyDrunk__AzureMonitor__Enabled", "false");
         Set("HoneyDrunk__PostHog__Enabled", "true");
         Set("HoneyDrunk__PostHog__BatchSize", "1");
     }
