@@ -5,6 +5,7 @@
 ### Changed
 
 - The Azure Monitor sink now forwards OTLP to Azure Monitor with the host's Microsoft Entra identity. It no longer uses a connection string, so `AzureMonitor--ConnectionString` is not read. See the [package changelog](src/HoneyDrunk.Telemetry.Sink.AzureMonitor/CHANGELOG.md) for the breaking registration and option changes.
+- The collector stores in Azure Monitor only what a signed-in sender sends, and refuses a token that fails validation. Other sinks still receive anonymous batches unless `RequireOtlpAuthentication` is `true`. The sink therefore needs `OtlpAuthenticationAuthority` and `OtlpAuthenticationAudience`.
 - The collector checks at start-up that every Azure Monitor signal that is switched on has an address.
 - The Loki, Mimir, Tempo and Azure Monitor sinks stop after a refusal that would be repeated, such as 400 or 403, and wait before they try again after a busy or failing answer.
 

@@ -136,6 +136,24 @@ public class OtlpAuthenticationConfigurationTests
     }
 
     /// <summary>
+    /// Azure Monitor stores only what a signed-in sender sends, so the sink needs to know whose tokens to trust.
+    /// </summary>
+    /// <param name="environment">The host environment name.</param>
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public void ConfigureOtlpAuthentication_AzureMonitorWithoutAuthority_Throws(string environment)
+    {
+        var builder = CreateBuilder(environment);
+        var options = new PulseCollectorOptions { EnableAzureMonitorSink = true, AllowUnauthenticatedOtlpInNonDevelopment = true };
+
+        var act = () => builder.ConfigureOtlpAuthentication(options);
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*FAIL-FAST*OtlpAuthenticationAuthority*");
+    }
+
+    /// <summary>
     /// Secure configuration registers strict token validation and a scheme-specific policy.
     /// </summary>
     /// <returns>A task representing the asynchronous test.</returns>

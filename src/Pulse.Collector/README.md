@@ -129,6 +129,20 @@ gateway covers all eight ingestion routes before opting out. Merely running on a
 private network, using Container Apps, or sending identity headers does not establish
 authentication. Do not use this opt-out for a publicly reachable collector.
 
+#### Optional sign-in with the Azure Monitor sink
+
+Azure Monitor charges per stored gigabyte, so the collector stores there only what a signed-in sender sends. While
+`EnableAzureMonitorSink` is `true`, set `OtlpAuthenticationAuthority` and `OtlpAuthenticationAudience` even when
+`RequireOtlpAuthentication` is `false`. The collector does not start without them. Then:
+
+| Sender | Answer | Azure Monitor | Other sinks |
+|--------|--------|---------------|-------------|
+| Valid token | Accepted | Stored | Forwarded |
+| No token | Accepted | Not stored | Forwarded |
+| Token that fails validation | 401 | Not stored | Not forwarded |
+
+Use this while some senders cannot sign in yet, and set `RequireOtlpAuthentication` to `true` when all of them can.
+
 Development retains anonymous ingestion by default. Restart the collector after changing
 these settings. Keep token acquisition credentials out of committed configuration and logs.
 
@@ -166,7 +180,9 @@ ingestion authentication configurations above for other environments.
 Set `HoneyDrunk:Pulse:Collector:EnableAzureMonitorSink` to `true` and give each signal its address under
 `HoneyDrunk:AzureMonitor`. The collector signs in with its own Microsoft Entra identity, so there is no connection string
 or key. See the [sink's README](../HoneyDrunk.Telemetry.Sink.AzureMonitor/README.md) for the settings and the role it
-needs. Outside `Development` the collector does not start while a signal that is switched on has no address.
+needs. Only signed-in senders are stored; see
+[optional sign-in](#optional-sign-in-with-the-azure-monitor-sink). Outside `Development` the collector does not start
+while a signal that is switched on has no address.
 
 ## Telemetry Processing
 
