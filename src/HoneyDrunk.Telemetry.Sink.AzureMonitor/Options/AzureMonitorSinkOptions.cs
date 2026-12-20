@@ -61,4 +61,10 @@ public sealed class AzureMonitorSinkOptions
     /// Gets or sets the maximum number of attempts for one batch.
     /// </summary>
     public int MaxRetries { get; set; } = 3;
+
+    /// <summary>
+    /// Gets or sets a callback for a batch that was left out because it is not binary protobuf. The sink does not throw
+    /// for it, so this and the log are the only notice. It must not throw.
+    /// </summary>
+    public Action? OnBatchSkipped { get; set; }
 }

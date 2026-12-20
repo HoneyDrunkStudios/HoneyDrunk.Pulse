@@ -59,6 +59,12 @@ public sealed class PostHogSinkOptions
     public List<string> ApprovedPropertyKeys { get; } = [];
 
     /// <summary>
+    /// Gets or sets a callback for a batch that could not be sent, whether a capture or the flush timer tried. The
+    /// events are already queued again. The sink does not throw for these, so this is the only notice. It must not throw.
+    /// </summary>
+    public Action<Exception>? OnSendFailed { get; set; }
+
+    /// <summary>
     /// Validates the options and throws if invalid.
     /// </summary>
     /// <exception cref="InvalidOperationException">Thrown when required options are missing.</exception>

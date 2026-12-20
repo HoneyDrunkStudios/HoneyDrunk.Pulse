@@ -242,6 +242,36 @@ public sealed class PostHogSinkTests : IDisposable
     }
 
     /// <summary>
+    /// Tests that a batch that fails before any request is reported, whether a capture or the timer flushed it.
+    /// </summary>
+    /// <param name="batchSize">The batch size; 1 makes the capture flush.</param>
+    /// <param name="flushIntervalMs">The flush interval; 0 turns the timer off.</param>
+    /// <returns>A task representing the asynchronous test operation.</returns>
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(100, 20)]
+    public async Task CaptureAsync_WhenTheApiKeyCannotBeRead_ReportsTheFailure(int batchSize, int flushIntervalMs)
+    {
+        // Arrange
+        var failure = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var options = Options.Create(new PostHogSinkOptions
+        {
+            ApiKeySecretName = "missing",
+            BatchSize = batchSize,
+            FlushIntervalMs = flushIntervalMs,
+            OnSendFailed = error => failure.TrySetResult(error),
+        });
+        using var sink = new PostHogSink(_httpClient, _secretStore, options, NullLogger<PostHogSink>.Instance);
+
+        // Act
+        await sink.CaptureAsync(TelemetryEvent.Create("test.event").WithDistinctId("user-1"));
+
+        // Assert
+        (await failure.Task.WaitAsync(TimeSpan.FromSeconds(10))).Should().BeOfType<KeyNotFoundException>();
+        _httpHandler.RequestCount.Should().Be(0);
+    }
+
+    /// <summary>
     /// Tests that options validation fails when enabled without API key secret name.
     /// </summary>
     [Fact]

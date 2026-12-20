@@ -46,6 +46,11 @@ public static class SecretValidationExtensions
             checks.Add(CheckSecretAsync(secretStore, SentryDsnSecretName));
         }
 
+        if (!string.IsNullOrWhiteSpace(options.StatusReadTokenSecretName))
+        {
+            checks.Add(CheckSecretAsync(secretStore, options.StatusReadTokenSecretName));
+        }
+
         // Note: Tempo, Loki, and Mimir sinks validate their endpoint configuration via options validation.
         // They don't require secrets — endpoints are typically internal infrastructure addresses.
         // Azure Monitor needs none either: the host signs in with its Microsoft Entra identity.
@@ -86,7 +91,10 @@ public static class SecretValidationExtensions
     /// <summary>
     /// Reads a secret and returns its name if missing or empty, otherwise null.
     /// </summary>
-    private static async Task<string?> CheckSecretAsync(ISecretStore secretStore, string secretName)
+    /// <param name="secretStore">The Vault secret store.</param>
+    /// <param name="secretName">The secret name.</param>
+    /// <returns>The secret name when it is missing or empty, otherwise null.</returns>
+    internal static async Task<string?> CheckSecretAsync(ISecretStore secretStore, string secretName)
     {
         var result = await secretStore
             .TryGetSecretAsync(new SecretIdentifier(secretName))

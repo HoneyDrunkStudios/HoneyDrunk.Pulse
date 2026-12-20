@@ -92,6 +92,12 @@ public sealed class PulseCollectorOptions
     public string? OtlpAuthenticationAudience { get; set; }
 
     /// <summary>
+    /// Gets or sets the name of the Vault secret that holds the bearer token for <c>GET /v1/status</c>.
+    /// Default is empty, and then the status route does not exist.
+    /// </summary>
+    public string StatusReadTokenSecretName { get; set; } = string.Empty;
+
+    /// <summary>
     /// Gets or sets the transport adapter to use.
     /// Valid values: "InMemory" (Development only), "AzureServiceBus".
     /// </summary>

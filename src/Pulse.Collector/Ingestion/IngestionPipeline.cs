@@ -2,6 +2,7 @@
 
 using HoneyDrunk.Pulse.Collector.Configuration;
 using HoneyDrunk.Pulse.Collector.Enrichment;
+using HoneyDrunk.Pulse.Collector.Reporting;
 using HoneyDrunk.Pulse.Collector.Telemetry;
 using HoneyDrunk.Pulse.Collector.Transport;
 using HoneyDrunk.Telemetry.Abstractions.Abstractions;
@@ -32,6 +33,7 @@ namespace HoneyDrunk.Pulse.Collector.Ingestion;
 /// <param name="options">The collector options.</param>
 /// <param name="lokiOptions">The Loki sink options for log level filtering.</param>
 /// <param name="logger">The logger.</param>
+/// <param name="tracker">Counts what is received and what the sinks fail to send.</param>
 public sealed partial class IngestionPipeline(
     TelemetryEnricher enricher,
     IAnalyticsSink? analyticsSink,
@@ -42,9 +44,10 @@ public sealed partial class IngestionPipeline(
     PulseIngestedPublisher publisher,
     IOptions<PulseCollectorOptions> options,
     IOptions<LokiSinkOptions>? lokiOptions,
-    ILogger<IngestionPipeline> logger)
+    ILogger<IngestionPipeline> logger,
+    CollectorStatusTracker tracker)
 {
-#pragma warning disable S107 // Ctor composes 10 DI-injected services + Process*Async methods carry 8-10 per-batch attribution fields by design; bundling into a request record would obscure per-channel routing.
+#pragma warning disable S107 // Ctor composes 11 DI-injected services + Process*Async methods carry 8-10 per-batch attribution fields by design; bundling into a request record would obscure per-channel routing.
 #pragma warning disable S3776 // Pipeline orchestration paths fan out across optional sinks + per-channel error handling; method extraction would not improve clarity over inline ordering. Existing private helpers (ExportToTraceSinksAsync, PublishIngestionEventAsync, ForwardErrorSpansToSentryAsync) already capture the natural seams.
     private const string UnknownSource = "unknown";
 
@@ -99,6 +102,7 @@ public sealed partial class IngestionPipeline(
 
         try
         {
+            tracker.RecordReceived(CollectorStatusTracker.Traces, traceCount);
             CollectorTelemetry.RecordTracesIngested(traceCount, sourceName, tenantId);
 
             // Forward error spans to Sentry
@@ -176,6 +180,7 @@ public sealed partial class IngestionPipeline(
 
         try
         {
+            tracker.RecordReceived(CollectorStatusTracker.Metrics, metricCount);
             CollectorTelemetry.RecordMetricsIngested(metricCount, sourceName, tenantId);
 
             // Forward raw OTLP data to all metrics sinks (Mimir, AzureMonitor, etc.)
@@ -251,6 +256,7 @@ public sealed partial class IngestionPipeline(
 
         try
         {
+            tracker.RecordReceived(CollectorStatusTracker.Logs, logCount);
             CollectorTelemetry.RecordLogsIngested(logCount, sourceName, tenantId);
 
             // Forward error logs to Sentry
@@ -356,6 +362,7 @@ public sealed partial class IngestionPipeline(
             }
 
             tenantId ??= ResolveBatchTenantForMetrics(eventList);
+            tracker.RecordReceived(CollectorStatusTracker.Analytics, eventList.Count);
             CollectorTelemetry.RecordAnalyticsEventsIngested(eventList.Count, sourceName, tenantId);
 
             LogAnalyticsEventsProcessed(eventList.Count, sourceName ?? UnknownSource);
@@ -408,6 +415,8 @@ public sealed partial class IngestionPipeline(
 
         try
         {
+            tracker.RecordReceived(CollectorStatusTracker.Errors, 1);
+
             // Enrich error event with HoneyDrunk context
             enricher.EnrichErrorEvent(errorEvent, sourceName);
             errorEvent = TelemetryRedactor.RedactErrorEvent(errorEvent);
@@ -422,6 +431,7 @@ public sealed partial class IngestionPipeline(
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             LogSentryRoutingError(ex.GetType().Name);
+            tracker.RecordNotHandedOver(CollectorStatusTracker.Sentry);
             CollectorTelemetry.RecordError("sentry_routing");
             activity?.SetStatus(ActivityStatusCode.Error, TelemetryRedactor.RedactText(ex.Message));
 
@@ -475,6 +485,7 @@ public sealed partial class IngestionPipeline(
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogTraceSinkForwardingFailed(ex.GetType().Name);
+                tracker.RecordNotSent(CollectorStatusTracker.NameOf(sink), ex);
                 failures++;
             }
         }
@@ -503,6 +514,7 @@ public sealed partial class IngestionPipeline(
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogMetricsSinkForwardingFailed(ex.GetType().Name);
+                tracker.RecordNotSent(CollectorStatusTracker.NameOf(sink), ex);
                 failures++;
             }
         }
@@ -546,6 +558,7 @@ public sealed partial class IngestionPipeline(
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogLogsSinkForwardingFailed(ex.GetType().Name);
+                tracker.RecordNotSent(CollectorStatusTracker.NameOf(sink), ex);
                 failures++;
             }
         }
@@ -715,6 +728,7 @@ public sealed partial class IngestionPipeline(
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogErrorSpanForwardingFailed(ex.GetType().Name);
+                tracker.RecordNotHandedOver(CollectorStatusTracker.Sentry);
             }
         }
     }
@@ -809,6 +823,7 @@ public sealed partial class IngestionPipeline(
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogErrorLogForwardingFailed(ex.GetType().Name);
+                tracker.RecordNotHandedOver(CollectorStatusTracker.Sentry);
             }
         }
     }
