@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- The Azure Monitor sink now forwards OTLP to Azure Monitor with the host's Microsoft Entra identity. It no longer uses a connection string, so `AzureMonitor--ConnectionString` is not read. See the [package changelog](src/HoneyDrunk.Telemetry.Sink.AzureMonitor/CHANGELOG.md) for the breaking registration and option changes.
+- The collector checks at start-up that every Azure Monitor signal that is switched on has an address.
+- The Loki, Mimir, Tempo and Azure Monitor sinks stop after a refusal that would be repeated, such as 400 or 403, and wait before they try again after a busy or failing answer.
+
+### Fixed
+
+- Loki, Mimir and Tempo now send a batch whose content type has parameters, such as `application/json; charset=utf-8`. It failed before it left the collector.
+- The standard model token counts `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens` are kept when they are numbers. They were redacted because their names contain `token`.
+
 ## [0.4.2] - 2026-11-05
 
 ### Changed

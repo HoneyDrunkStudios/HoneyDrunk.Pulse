@@ -42,6 +42,43 @@ public class OtlpPayloadRedactorTests
         json.RootElement.ValueKind.Should().Be(JsonValueKind.Object);
     }
 
+    /// <summary>Keeps the standard model token counts, but only while they are numbers.</summary>
+    [Fact]
+    public void Protobuf_KeepsNumericTokenCountsAndRedactsTextUnderTheSameNames()
+    {
+        var span = new Span { Name = "chat" };
+        span.Attributes.Add(new KeyValue { Key = "gen_ai.usage.input_tokens", Value = new AnyValue { IntValue = 1200 } });
+        span.Attributes.Add(new KeyValue { Key = "gen_ai.usage.output_tokens", Value = new AnyValue { StringValue = "private-value" } });
+        span.Attributes.Add(new KeyValue { Key = "session_token", Value = new AnyValue { IntValue = 42 } });
+        var scope = new ScopeSpans();
+        scope.Spans.Add(span);
+        var resource = new ResourceSpans();
+        resource.ScopeSpans.Add(scope);
+        var request = new ExportTraceServiceRequest();
+        request.ResourceSpans.Add(resource);
+
+        var output = ExportTraceServiceRequest.Parser.ParseFrom(
+            OtlpPayloadRedactor.RedactTraces(request.ToByteArray(), "application/x-protobuf").Span);
+
+        var attributes = output.ResourceSpans[0].ScopeSpans[0].Spans[0].Attributes;
+        attributes[0].Value.IntValue.Should().Be(1200);
+        attributes[1].Value.StringValue.Should().Be("[REDACTED]");
+        attributes[2].Value.StringValue.Should().Be("[REDACTED]");
+    }
+
+    /// <summary>Applies the same token count rule to JSON batches.</summary>
+    [Fact]
+    public void Json_KeepsNumericTokenCountsAndRedactsTextUnderTheSameNames()
+    {
+        const string payload = """
+            {"attributes":[{"key":"gen_ai.usage.input_tokens","value":{"intValue":"1200"}},{"key":"gen_ai.usage.output_tokens","value":{"intValue":"private-value"}},{"key":"gen_ai.usage.output_tokens","value":{"intValue":"7","stringValue":"private-value"}}]}
+            """;
+
+        var output = Encoding.UTF8.GetString(OtlpPayloadRedactor.RedactTraces(Encoding.UTF8.GetBytes(payload), "application/json").Span);
+
+        output.Should().Contain("""{"intValue":"1200"}""").And.NotContain("private-value");
+    }
+
     /// <summary>Sanitizes mixed nested arrays without changing safe scalars or text whitespace.</summary>
     [Fact]
     public void Json_RedactsMixedArraysAndPreservesSafeValues()

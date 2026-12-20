@@ -1,6 +1,5 @@
 // Copyright (c) HoneyDrunk Studios. All rights reserved.
 
-using HoneyDrunk.Telemetry.Sink.AzureMonitor.Options;
 using HoneyDrunk.Vault.Abstractions;
 using HoneyDrunk.Vault.Models;
 
@@ -13,10 +12,6 @@ public static class SecretValidationExtensions
 {
     private const string PostHogApiKeySecretName = "PostHog--ApiKey";
     private const string SentryDsnSecretName = "Sentry--Dsn";
-
-    // Source of truth for the AzureMonitor secret name lives on the sink options package so that
-    // a single rename propagates everywhere.
-    private const string AzureMonitorConnectionStringSecretName = AzureMonitorSinkOptions.ConnectionStringSecretKey;
 
     /// <summary>
     /// Validates that all required secrets are available via Vault.
@@ -51,13 +46,9 @@ public static class SecretValidationExtensions
             checks.Add(CheckSecretAsync(secretStore, SentryDsnSecretName));
         }
 
-        if (options.EnableAzureMonitorSink)
-        {
-            checks.Add(CheckSecretAsync(secretStore, AzureMonitorConnectionStringSecretName));
-        }
-
         // Note: Tempo, Loki, and Mimir sinks validate their endpoint configuration via options validation.
         // They don't require secrets — endpoints are typically internal infrastructure addresses.
+        // Azure Monitor needs none either: the host signs in with its Microsoft Entra identity.
 
         // Check Azure Service Bus connection string if using the Service Bus transport adapter.
         // This is a secondary validation; the primary one happens in ConfigureTransportAdapter, which
