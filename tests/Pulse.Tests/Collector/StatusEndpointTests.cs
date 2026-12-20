@@ -1,9 +1,14 @@
 // Copyright (c) HoneyDrunk Studios. All rights reserved.
 
 using AwesomeAssertions;
+using HoneyDrunk.Telemetry.Abstractions.Abstractions;
+using HoneyDrunk.Telemetry.Sink.Sentry.Options;
 using HoneyDrunk.Telemetry.Sink.Tempo.Implementation;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using NSubstitute;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -152,12 +157,64 @@ public class StatusEndpointTests
         Sink(report, "tempo").GetProperty("lastFailure").GetString().Should().Be("not-sent");
     }
 
-    private static async Task<HttpResponseMessage> PostTracesAsync(HttpClient client)
+    /// <summary>A PostHog batch that cannot be sent is a failure, though the sink keeps it and returns normally.</summary>
+    /// <returns>The test task.</returns>
+    [Fact]
+    public async Task Status_WhenPostHogCannotSend_ReportsNotSent()
     {
-        using var body = new ByteArrayContent(
-            """{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"a"},{"name":"b"}]}]}]}"""u8.ToArray());
+        using var factory = new StatusCollectorWebApplicationFactory();
+        using var client = factory.CreateClient();
+
+        using var ingested = await PostAsync(client, "/otlp/v1/analytics", """{"events":[{"eventName":"a","distinctId":"b"}]}"""u8);
+        using var response = await GetAsync(client, StatusCollectorWebApplicationFactory.ReadToken);
+        using var report = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+
+        ingested.StatusCode.Should().Be(HttpStatusCode.OK);
+        Sink(report, "posthog").GetProperty("failed").GetInt64().Should().Be(1);
+        Sink(report, "posthog").GetProperty("lastFailure").GetString().Should().Be("not-sent");
+    }
+
+    /// <summary>An error report counts as handed to Sentry only when the sink says the SDK took it.</summary>
+    /// <returns>The test task.</returns>
+    [Fact]
+    public async Task Status_AfterAnErrorReport_CountsOnlyWhatSentryTook()
+    {
+        using var root = new StatusCollectorWebApplicationFactory();
+        using var factory = root.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            services.PostConfigure<SentrySinkOptions>(options => options.Enabled = true);
+            services.Replace(ServiceDescriptor.Singleton(Substitute.For<IErrorSink>()));
+        }));
+        using var client = factory.CreateClient();
+
+        using var ingested = await PostAsync(client, "/otlp/v1/errors", "{}"u8);
+        using var empty = await ReadReportAsync(client);
+        factory.Services.GetRequiredService<IOptions<SentrySinkOptions>>().Value.OnCaptured!();
+        using var taken = await ReadReportAsync(client);
+
+        ingested.IsSuccessStatusCode.Should().BeTrue();
+        empty.RootElement.GetProperty("signals")[4].GetProperty("batches").GetInt64().Should().Be(1);
+        Sink(empty, "sentry").GetProperty("accepted").GetInt64().Should().Be(0);
+        Sink(taken, "sentry").GetProperty("accepted").GetInt64().Should().Be(1);
+    }
+
+    private static async Task<JsonDocument> ReadReportAsync(HttpClient client)
+    {
+        using var response = await GetAsync(client, StatusCollectorWebApplicationFactory.ReadToken);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+    }
+
+    private static Task<HttpResponseMessage> PostTracesAsync(HttpClient client) => PostAsync(
+        client, "/otlp/v1/traces", """{"resourceSpans":[{"scopeSpans":[{"spans":[{"name":"a"},{"name":"b"}]}]}]}"""u8);
+
+    private static Task<HttpResponseMessage> PostAsync(HttpClient client, string path, ReadOnlySpan<byte> json) =>
+        PostAsync(client, path, json.ToArray());
+
+    private static async Task<HttpResponseMessage> PostAsync(HttpClient client, string path, byte[] json)
+    {
+        using var body = new ByteArrayContent(json);
         body.Headers.ContentType = new MediaTypeHeaderValue("application/json");
-        return await client.PostAsync(new Uri("/otlp/v1/traces", UriKind.Relative), body);
+        return await client.PostAsync(new Uri(path, UriKind.Relative), body);
     }
 
     private static WebApplicationFactory<Pulse.Collector.Program> AnswerTempo(
@@ -181,9 +238,10 @@ public class StatusEndpointTests
 
     private sealed class StubHandler(HttpStatusCode? answer) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            answer is { } status
-                ? Task.FromResult(new HttpResponseMessage(status))
-                : throw new HttpRequestException("refused");
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Yield();
+            return new HttpResponseMessage(answer ?? throw new HttpRequestException("refused"));
+        }
     }
 }

@@ -87,6 +87,32 @@ public sealed class SentryDeliveryTests
         await Assert.ThrowsAsync<ObjectDisposedException>(() => sink.FlushAsync());
     }
 
+    /// <summary>Only an event the SDK took is reported as captured: not an empty one, nor one the SDK dropped.</summary>
+    /// <returns>The test task.</returns>
+    [Fact]
+    public async Task CaptureAsync_ReportsOnlyWhatTheSdkTook()
+    {
+        var store = Substitute.For<ISecretStore>();
+        store.GetSecretAsync(Arg.Any<SecretIdentifier>(), Arg.Any<CancellationToken>())
+            .Returns(call => new SecretValue(call.Arg<SecretIdentifier>(), "https://public@example.test/1", "one"));
+        var captured = 0;
+        var options = new SentrySinkOptions { OnCaptured = () => captured++ };
+        using var sink = new SentrySink(store, Options.Create(options), NullLogger<SentrySink>.Instance, configure =>
+            SentrySdk.Init(sentryOptions =>
+            {
+                configure(sentryOptions);
+                sentryOptions.Transport = Substitute.For<ITransport>();
+                sentryOptions.SetBeforeSend(sent => sent.Message?.Message == "dropped" ? null : sent);
+            }));
+
+        await sink.CaptureAsync(new ErrorEvent());
+        await sink.CaptureAsync(ErrorEvent.FromMessage("dropped"));
+        Assert.Equal(0, captured);
+
+        await sink.CaptureAsync(ErrorEvent.FromMessage("taken"));
+        Assert.Equal(1, captured);
+    }
+
     /// <summary>A disabled sink neither reads secrets nor initializes the SDK.</summary>
     /// <returns>The test task.</returns>
     [Fact]

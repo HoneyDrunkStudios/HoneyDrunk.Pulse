@@ -4,6 +4,8 @@ using HoneyDrunk.Pulse.Collector.Configuration;
 using HoneyDrunk.Telemetry.Sink.Loki.Implementation;
 using HoneyDrunk.Telemetry.Sink.Mimir.Implementation;
 using HoneyDrunk.Telemetry.Sink.PostHog.Implementation;
+using HoneyDrunk.Telemetry.Sink.PostHog.Options;
+using HoneyDrunk.Telemetry.Sink.Sentry.Options;
 using HoneyDrunk.Telemetry.Sink.Tempo.Implementation;
 using HoneyDrunk.Vault.Abstractions;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -37,6 +39,12 @@ public static class CollectorStatusExtensions
         services.CountResponses(nameof(LokiSink), CollectorStatusTracker.Loki);
         services.CountResponses(nameof(MimirSink), CollectorStatusTracker.Mimir);
         services.CountResponses(nameof(PostHogSink), CollectorStatusTracker.PostHog);
+
+        // These two sinks keep a failure, or a skipped event, to themselves, so they report through their options.
+        services.AddOptions<PostHogSinkOptions>().Configure<CollectorStatusTracker>((options, tracker) =>
+            options.OnSendFailed = error => tracker.RecordNotSent(CollectorStatusTracker.PostHog, error));
+        services.AddOptions<SentrySinkOptions>().Configure<CollectorStatusTracker>((options, tracker) =>
+            options.OnCaptured = () => tracker.RecordHandedOver(CollectorStatusTracker.Sentry));
         return services;
     }
 

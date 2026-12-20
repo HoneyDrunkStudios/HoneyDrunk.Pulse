@@ -33,7 +33,7 @@ namespace HoneyDrunk.Pulse.Collector.Ingestion;
 /// <param name="options">The collector options.</param>
 /// <param name="lokiOptions">The Loki sink options for log level filtering.</param>
 /// <param name="logger">The logger.</param>
-/// <param name="tracker">Counts what is received and what is handed to Sentry.</param>
+/// <param name="tracker">Counts what is received and what the sinks fail to send.</param>
 public sealed partial class IngestionPipeline(
     TelemetryEnricher enricher,
     IAnalyticsSink? analyticsSink,
@@ -357,7 +357,6 @@ public sealed partial class IngestionPipeline(
                 catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
                     LogAnalyticsSinkForwardingFailed(ex.GetType().Name);
-                    tracker.RecordNotSent(analyticsSink, ex);
                     sinkFailures++;
                 }
             }
@@ -425,7 +424,6 @@ public sealed partial class IngestionPipeline(
             if (errorSink is not null && _options.EnableSentrySink)
             {
                 await errorSink.CaptureAsync(errorEvent, cancellationToken).ConfigureAwait(false);
-                tracker.RecordHandoff(CollectorStatusTracker.Sentry, success: true);
             }
 
             LogErrorEventProcessed();
@@ -433,7 +431,7 @@ public sealed partial class IngestionPipeline(
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             LogSentryRoutingError(ex.GetType().Name);
-            tracker.RecordHandoff(CollectorStatusTracker.Sentry, success: false);
+            tracker.RecordNotHandedOver(CollectorStatusTracker.Sentry);
             CollectorTelemetry.RecordError("sentry_routing");
             activity?.SetStatus(ActivityStatusCode.Error, TelemetryRedactor.RedactText(ex.Message));
 
@@ -487,7 +485,7 @@ public sealed partial class IngestionPipeline(
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogTraceSinkForwardingFailed(ex.GetType().Name);
-                tracker.RecordNotSent(sink, ex);
+                tracker.RecordNotSent(CollectorStatusTracker.NameOf(sink), ex);
                 failures++;
             }
         }
@@ -516,7 +514,7 @@ public sealed partial class IngestionPipeline(
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogMetricsSinkForwardingFailed(ex.GetType().Name);
-                tracker.RecordNotSent(sink, ex);
+                tracker.RecordNotSent(CollectorStatusTracker.NameOf(sink), ex);
                 failures++;
             }
         }
@@ -560,7 +558,7 @@ public sealed partial class IngestionPipeline(
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogLogsSinkForwardingFailed(ex.GetType().Name);
-                tracker.RecordNotSent(sink, ex);
+                tracker.RecordNotSent(CollectorStatusTracker.NameOf(sink), ex);
                 failures++;
             }
         }
@@ -717,7 +715,6 @@ public sealed partial class IngestionPipeline(
 
                 errorEvent = TelemetryRedactor.RedactErrorEvent(errorEvent);
                 await errorSink!.CaptureAsync(errorEvent, cancellationToken).ConfigureAwait(false);
-                tracker.RecordHandoff(CollectorStatusTracker.Sentry, success: true);
 
                 CollectorTelemetry.RecordErrorForwarded(TelemetryRedactor.RedactText(errorSpan.ServiceName), tenantId);
 
@@ -731,7 +728,7 @@ public sealed partial class IngestionPipeline(
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogErrorSpanForwardingFailed(ex.GetType().Name);
-                tracker.RecordHandoff(CollectorStatusTracker.Sentry, success: false);
+                tracker.RecordNotHandedOver(CollectorStatusTracker.Sentry);
             }
         }
     }
@@ -813,7 +810,6 @@ public sealed partial class IngestionPipeline(
 
                 errorEvent = TelemetryRedactor.RedactErrorEvent(errorEvent);
                 await errorSink!.CaptureAsync(errorEvent, cancellationToken).ConfigureAwait(false);
-                tracker.RecordHandoff(CollectorStatusTracker.Sentry, success: true);
 
                 CollectorTelemetry.RecordErrorForwarded(TelemetryRedactor.RedactText(sourceName ?? errorLog.ServiceName), tenantId);
 
@@ -827,7 +823,7 @@ public sealed partial class IngestionPipeline(
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 LogErrorLogForwardingFailed(ex.GetType().Name);
-                tracker.RecordHandoff(CollectorStatusTracker.Sentry, success: false);
+                tracker.RecordNotHandedOver(CollectorStatusTracker.Sentry);
             }
         }
     }

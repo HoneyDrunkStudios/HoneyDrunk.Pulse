@@ -38,6 +38,7 @@ public sealed class StatusCollectorWebApplicationFactory : CollectorWebApplicati
         Set("HoneyDrunk__Tempo__MaxRetries", "1");
         Set("HoneyDrunk__Sentry__Enabled", "false");
         Set("HoneyDrunk__PostHog__Enabled", "true");
+        Set("HoneyDrunk__PostHog__BatchSize", "1");
     }
 
     /// <summary>Replaces the status read token, as a rotation in Vault does.</summary>

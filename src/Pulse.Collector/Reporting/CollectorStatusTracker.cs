@@ -3,7 +3,6 @@
 using HoneyDrunk.Telemetry.Sink.AzureMonitor.Implementation;
 using HoneyDrunk.Telemetry.Sink.Loki.Implementation;
 using HoneyDrunk.Telemetry.Sink.Mimir.Implementation;
-using HoneyDrunk.Telemetry.Sink.PostHog.Implementation;
 using HoneyDrunk.Telemetry.Sink.Tempo.Implementation;
 using System.Globalization;
 
@@ -73,6 +72,18 @@ public sealed class CollectorStatusTracker(TimeProvider clock)
     /// <summary>Gets when this instance started counting.</summary>
     public DateTimeOffset StartedAt { get; } = clock.GetUtcNow();
 
+    /// <summary>Names an OTLP sink.</summary>
+    /// <param name="sink">The sink.</param>
+    /// <returns>The sink name, or null for a sink the collector does not report on.</returns>
+    public static string? NameOf(object sink) => sink switch
+    {
+        TempoSink => Tempo,
+        LokiSink => Loki,
+        MimirSink => Mimir,
+        AzureMonitorSink => AzureMonitor,
+        _ => null,
+    };
+
     /// <summary>Counts a received batch.</summary>
     /// <param name="signal">The signal name.</param>
     /// <param name="items">How many items the batch carried.</param>
@@ -99,39 +110,23 @@ public sealed class CollectorStatusTracker(TimeProvider clock)
     public void RecordNoAnswer(string sink) => _sinks[sink].Fail(clock.GetUtcNow(), NoAnswer);
 
     /// <summary>Counts an export that failed inside the sink, before its backend was asked.</summary>
-    /// <param name="sink">The sink that threw. One the collector does not report on is ignored.</param>
+    /// <param name="sink">The sink name. Null, for a sink the collector does not report on, counts nothing.</param>
     /// <param name="error">What it threw. A failed request is left out, because the request itself was counted.</param>
-    public void RecordNotSent(object sink, Exception error)
+    public void RecordNotSent(string? sink, Exception error)
     {
-        var name = sink switch
+        if (sink is not null && error is not (HttpRequestException or OperationCanceledException))
         {
-            TempoSink => Tempo,
-            LokiSink => Loki,
-            MimirSink => Mimir,
-            PostHogSink => PostHog,
-            AzureMonitorSink => AzureMonitor,
-            _ => null,
-        };
-        if (name is not null && error is not (HttpRequestException or OperationCanceledException))
-        {
-            _sinks[name].Fail(clock.GetUtcNow(), NotSent);
+            _sinks[sink].Fail(clock.GetUtcNow(), NotSent);
         }
     }
 
-    /// <summary>Counts an event handed to a client library that sends it later.</summary>
+    /// <summary>Counts an event a client library took to send later.</summary>
     /// <param name="sink">The sink name.</param>
-    /// <param name="success">Whether the library took it.</param>
-    public void RecordHandoff(string sink, bool success)
-    {
-        if (success)
-        {
-            _sinks[sink].Succeed(clock.GetUtcNow());
-        }
-        else
-        {
-            _sinks[sink].Fail(clock.GetUtcNow(), NotHandedOver);
-        }
-    }
+    public void RecordHandedOver(string sink) => _sinks[sink].Succeed(clock.GetUtcNow());
+
+    /// <summary>Counts an event that could not be given to the client library.</summary>
+    /// <param name="sink">The sink name.</param>
+    public void RecordNotHandedOver(string sink) => _sinks[sink].Fail(clock.GetUtcNow(), NotHandedOver);
 
     /// <summary>Reads every signal's totals.</summary>
     /// <returns>The signals, always in the same order.</returns>
