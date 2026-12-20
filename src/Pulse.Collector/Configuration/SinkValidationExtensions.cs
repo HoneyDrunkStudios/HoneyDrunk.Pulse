@@ -1,5 +1,6 @@
 // Copyright (c) HoneyDrunk Studios. All rights reserved.
 
+using HoneyDrunk.Telemetry.Sink.AzureMonitor.Options;
 using HoneyDrunk.Telemetry.Sink.Loki.Options;
 using HoneyDrunk.Telemetry.Sink.Mimir.Options;
 using HoneyDrunk.Telemetry.Sink.Tempo.Options;
@@ -58,6 +59,13 @@ public static class SinkValidationExtensions
             }
         }
 
+        // Azure Monitor has one address per signal, so each signal that is switched on needs its own.
+        if (options.EnableAzureMonitorSink)
+        {
+            var azureMonitorOptions = app.Services.GetRequiredService<IOptions<AzureMonitorSinkOptions>>().Value;
+            missingEndpoints.AddRange(GetMissingAzureMonitorEndpoints(azureMonitorOptions));
+        }
+
         if (missingEndpoints.Count > 0)
         {
             var message = $"Required sink endpoints are missing: {string.Join(", ", missingEndpoints)}";
@@ -72,11 +80,34 @@ public static class SinkValidationExtensions
                 logger.LogMissingSinkEndpointsWarning(message);
             }
         }
-        else if (options.EnableTempoSink || options.EnableLokiSink || options.EnableMimirSink)
+        else if (options.EnableTempoSink || options.EnableLokiSink || options.EnableMimirSink || options.EnableAzureMonitorSink)
         {
             logger.LogSinkEndpointsValidated();
         }
 
         return app;
+    }
+
+    private static IEnumerable<string> GetMissingAzureMonitorEndpoints(AzureMonitorSinkOptions options)
+    {
+        var required = new Dictionary<string, string?>(StringComparer.Ordinal);
+        if (options.Enabled && options.ExportTraces)
+        {
+            required[nameof(options.TracesEndpoint)] = options.TracesEndpoint;
+        }
+
+        if (options.Enabled && options.ExportLogs)
+        {
+            required[nameof(options.LogsEndpoint)] = options.LogsEndpoint;
+        }
+
+        if (options.Enabled && options.ExportMetrics)
+        {
+            required[nameof(options.MetricsEndpoint)] = options.MetricsEndpoint;
+        }
+
+        return required
+            .Where(endpoint => string.IsNullOrWhiteSpace(endpoint.Value))
+            .Select(endpoint => $"Azure Monitor ({AzureMonitorSinkOptions.SectionName}:{endpoint.Key})");
     }
 }

@@ -38,6 +38,17 @@ public sealed class TelemetryRedactorTests
     }
 
     /// <summary>
+    /// Standard model token counts survive as numbers, and nothing else does under those names.
+    /// </summary>
+    [Fact]
+    public void RedactValue_TokenCounts_KeepsOnlyNumbers()
+    {
+        TelemetryRedactor.RedactValue("gen_ai.usage.input_tokens", 1200L).Should().Be(1200L);
+        TelemetryRedactor.RedactValue("gen_ai.usage.output_tokens", "private-value").Should().Be(TelemetryRedactor.RedactedValue);
+        TelemetryRedactor.RedactValue("gen_ai.usage.input_tokens.secret", 1200L).Should().Be(TelemetryRedactor.RedactedValue);
+    }
+
+    /// <summary>
     /// Common inline credential formats and contact details are removed without leaking values.
     /// </summary>
     /// <param name="text">Text with a known secret pattern.</param>

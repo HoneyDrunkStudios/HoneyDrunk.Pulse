@@ -1,39 +1,36 @@
 // Copyright (c) HoneyDrunk Studios. All rights reserved.
 
-using HoneyDrunk.Vault.Abstractions;
-using HoneyDrunk.Vault.Models;
+using System.Net;
 using System.Net.Http.Headers;
-using System.Text;
 
 namespace HoneyDrunk.Telemetry.Sink.Shared;
 
 /// <summary>
-/// Shared HTTP OTLP export/auth/retry behavior for Grafana-family sinks.
+/// Shared HTTP OTLP export loop for the sinks that forward a payload to an HTTP backend.
 /// </summary>
-internal static class HttpOtlpSinkExporter
+internal static partial class HttpOtlpSinkExporter
 {
     /// <summary>
-    /// Exports OTLP payload data to the configured HTTP endpoint.
+    /// Exports an OTLP payload, trying again after a passing failure.
     /// </summary>
     /// <param name="httpClient">The HTTP client.</param>
-    /// <param name="secretStore">The Vault secret store.</param>
-    /// <param name="options">The shared HTTP OTLP options.</param>
+    /// <param name="options">The sink options.</param>
     /// <param name="payload">The OTLP payload.</param>
-    /// <param name="contentType">The payload content type.</param>
-    /// <param name="callbacks">Sink-specific logging callbacks.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A <see cref="Task"/> representing the asynchronous export.</returns>
+    /// <param name="contentType">The payload content type, which may carry parameters.</param>
+    /// <param name="callbacks">Sink-specific log callbacks.</param>
+    /// <param name="applyHeaders">Adds the sink's own headers to each request, or null when the client already does.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A task representing the asynchronous operation.</returns>
     public static async Task ExportAsync(
         HttpClient httpClient,
-        ISecretStore secretStore,
         IHttpOtlpSinkOptions options,
         ReadOnlyMemory<byte> payload,
         string contentType,
         HttpOtlpSinkLogCallbacks callbacks,
+        Func<HttpRequestMessage, CancellationToken, Task>? applyHeaders,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(httpClient);
-        ArgumentNullException.ThrowIfNull(secretStore);
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(callbacks);
 
@@ -54,14 +51,16 @@ internal static class HttpOtlpSinkExporter
             try
             {
                 using var content = new ByteArrayContent(payload.ToArray());
-                content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+                content.Headers.ContentType = MediaTypeHeaderValue.Parse(contentType);
                 using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(options.Endpoint, UriKind.Absolute))
                 {
                     Content = content,
                 };
 
-                await ApplyRequestHeadersAsync(request, secretStore, options, cancellationToken)
-                    .ConfigureAwait(false);
+                if (applyHeaders is not null)
+                {
+                    await applyHeaders(request, cancellationToken).ConfigureAwait(false);
+                }
 
                 using var response = await httpClient.SendAsync(request, cancellationToken)
                     .ConfigureAwait(false);
@@ -77,76 +76,24 @@ internal static class HttpOtlpSinkExporter
                     .ConfigureAwait(false);
 
                 callbacks.ExportFailed((int)response.StatusCode, responseBody);
+                if (!IsPassing(response.StatusCode) || attempt == maxRetries - 1)
+                {
+                    return;
+                }
             }
             catch (HttpRequestException ex) when (attempt < maxRetries - 1)
             {
                 callbacks.ExportRetry(attempt + 1, maxRetries, ex.Message);
-                await Task.Delay(GetRetryDelay(attempt + 1), cancellationToken)
-                    .ConfigureAwait(false);
             }
+
+            await Task.Delay(GetRetryDelay(attempt + 1), cancellationToken)
+                .ConfigureAwait(false);
         }
     }
 
-    private static async Task ApplyRequestHeadersAsync(
-        HttpRequestMessage request,
-        ISecretStore secretStore,
-        IHttpOtlpSinkOptions options,
-        CancellationToken cancellationToken)
-    {
-        foreach (var header in options.Headers)
-        {
-            request.Headers.TryAddWithoutValidation(header.Key, header.Value);
-        }
-
-        var basicAuth = await TryGetSecretValueAsync(secretStore, options.BasicAuthSecretName, cancellationToken)
-            .ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(basicAuth))
-        {
-            request.Headers.Authorization = BuildBasicAuthHeader(basicAuth);
-            return;
-        }
-
-        var username = await TryGetSecretValueAsync(secretStore, options.UsernameSecretName, cancellationToken)
-            .ConfigureAwait(false);
-        var password = await TryGetSecretValueAsync(secretStore, options.PasswordSecretName, cancellationToken)
-            .ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(username) && !string.IsNullOrWhiteSpace(password))
-        {
-            request.Headers.Authorization = BuildBasicAuthHeader($"{username}:{password}");
-        }
-    }
-
-    private static async Task<string?> TryGetSecretValueAsync(
-        ISecretStore secretStore,
-        string secretName,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(secretName))
-        {
-            return null;
-        }
-
-        var result = await secretStore
-            .TryGetSecretAsync(new SecretIdentifier(secretName), cancellationToken)
-            .ConfigureAwait(false);
-
-        return result.IsSuccess ? result.Value?.Value : null;
-    }
-
-    private static AuthenticationHeaderValue BuildBasicAuthHeader(string value)
-    {
-        if (AuthenticationHeaderValue.TryParse(value, out var parsed)
-            && !string.IsNullOrWhiteSpace(parsed.Scheme))
-        {
-            return parsed;
-        }
-
-        var parameter = value.Contains(':', StringComparison.Ordinal)
-            ? Convert.ToBase64String(Encoding.UTF8.GetBytes(value))
-            : value;
-
-        return new AuthenticationHeaderValue("Basic", parameter);
-    }
+    // Any other refusal (a bad payload, a missing role) gets the same answer every time.
+    private static bool IsPassing(HttpStatusCode status) =>
+        status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests || (int)status >= 500;
 
     private static TimeSpan GetRetryDelay(int attempt) =>
         TimeSpan.FromMilliseconds(100 * Math.Pow(2, attempt));

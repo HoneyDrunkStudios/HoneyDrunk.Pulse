@@ -388,7 +388,7 @@ The harness asserts success **without coupling to Sentry/PostHog/Grafana SDKs**:
 ### 4.5 Configuration Notes
 
 - **Loki `MinimumLogLevel`**: Default is `Warning`. Demo harness overrides to `Information` to capture more logs during verification. Production should use default or higher.
-- **Secret keys**: `SecretValidationExtensions` looks for `PostHog--ApiKey`, `Sentry--Dsn`, `AzureMonitor--ConnectionString`, and `AzureServiceBus--ConnectionString` via `ISecretStore` (Vault). Sink credentials are never supplied by configuration values.
+- **Secret keys**: `SecretValidationExtensions` looks for `PostHog--ApiKey`, `Sentry--Dsn`, and `AzureServiceBus--ConnectionString` via `ISecretStore` (Vault). Sink credentials are never supplied by configuration values.
 - **Sink config section names**: All under `HoneyDrunk:` — `Tempo`, `Loki`, `Mimir`, `AzureMonitor`, `PostHog`, `Sentry`.
 
 ### 4.6 What the Harness Does NOT Include
@@ -892,7 +892,6 @@ class PulseCollectorIntegrationTests:
 | `Loki--BasicAuth` | Optional Loki authentication | `LokiSink` via `ISecretStore` |
 | `Tempo--BasicAuth` | Optional Tempo authentication | `TempoSink` via `ISecretStore` |
 | `Mimir--BasicAuth` | Optional Mimir authentication | `MimirSink` via `ISecretStore` |
-| `AzureMonitor--ConnectionString` | `EnableAzureMonitorSink = true` | `SecretValidationExtensions` |
 | `AzureServiceBus--ConnectionString` | `TransportAdapter = "AzureServiceBus"` | `SecretValidationExtensions` (secondary) + `TransportValidationExtensions` (primary) |
 
 In non-Development environments, missing secrets cause `InvalidOperationException` (fail-fast).  

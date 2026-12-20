@@ -10,7 +10,7 @@
     <PackageId>HoneyDrunk.Telemetry.Sink.AzureMonitor</PackageId>
     <Version>0.4.2</Version>
     <Authors>HoneyDrunk Studios</Authors>
-    <Description>Azure Monitor sink for HoneyDrunk telemetry. Exports traces, metrics, and logs to Application Insights using the Azure Monitor OpenTelemetry exporter.</Description>
+    <Description>Azure Monitor sink for HoneyDrunk telemetry. Forwards OTLP traces, metrics, and logs to Azure Monitor's own OTLP ingestion endpoints with the host's Microsoft Entra identity.</Description>
     <PackageReleaseNotes>v0.4.2: Refresh NuGet dependencies and adopt published upstream packages; preserve target frameworks and public contracts.</PackageReleaseNotes>
     <PackageTags>telemetry;sink;azure-monitor;application-insights;azure;observability</PackageTags>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -30,19 +30,25 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Azure.Monitor.OpenTelemetry.Exporter" Version="1.10.0" />
+    <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="HoneyDrunk.Standards" Version="0.4.4">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
-    <PackageReference Include="OpenTelemetry" Version="1.21.0" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\HoneyDrunk.Telemetry.Abstractions\HoneyDrunk.Telemetry.Abstractions.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\HoneyDrunk.Telemetry.Sink.Shared\HttpOtlpSinkExporter.cs" Link="Shared\HttpOtlpSinkExporter.cs" />
+    <Compile Include="..\HoneyDrunk.Telemetry.Sink.Shared\HttpOtlpSinkLogCallbacks.cs" Link="Shared\HttpOtlpSinkLogCallbacks.cs" />
+    <Compile Include="..\HoneyDrunk.Telemetry.Sink.Shared\HttpOtlpSinkAuthSecretNames.cs" Link="Shared\HttpOtlpSinkAuthSecretNames.cs" />
+    <Compile Include="..\HoneyDrunk.Telemetry.Sink.Shared\HttpOtlpSinkOptionsAdapter.cs" Link="Shared\HttpOtlpSinkOptionsAdapter.cs" />
+    <Compile Include="..\HoneyDrunk.Telemetry.Sink.Shared\IHttpOtlpSinkOptions.cs" Link="Shared\IHttpOtlpSinkOptions.cs" />
   </ItemGroup>
 
   <ItemGroup>

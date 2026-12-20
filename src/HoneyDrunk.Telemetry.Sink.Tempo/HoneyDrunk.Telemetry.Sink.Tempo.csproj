@@ -45,6 +45,7 @@
 
   <ItemGroup>
     <Compile Include="..\HoneyDrunk.Telemetry.Sink.Shared\HttpOtlpSinkExporter.cs" Link="Shared\HttpOtlpSinkExporter.cs" />
+    <Compile Include="..\HoneyDrunk.Telemetry.Sink.Shared\HttpOtlpSinkExporter.Vault.cs" Link="Shared\HttpOtlpSinkExporter.Vault.cs" />
     <Compile Include="..\HoneyDrunk.Telemetry.Sink.Shared\HttpOtlpSinkLogCallbacks.cs" Link="Shared\HttpOtlpSinkLogCallbacks.cs" />
     <Compile Include="..\HoneyDrunk.Telemetry.Sink.Shared\HttpOtlpSinkAuthSecretNames.cs" Link="Shared\HttpOtlpSinkAuthSecretNames.cs" />
     <Compile Include="..\HoneyDrunk.Telemetry.Sink.Shared\HttpOtlpSinkOptionsAdapter.cs" Link="Shared\HttpOtlpSinkOptionsAdapter.cs" />
