@@ -5,6 +5,7 @@ using HoneyDrunk.Kernel.Abstractions.Context;
 using HoneyDrunk.Pulse.Collector.Configuration;
 using HoneyDrunk.Pulse.Collector.Enrichment;
 using HoneyDrunk.Pulse.Collector.Ingestion;
+using HoneyDrunk.Pulse.Collector.Reporting;
 using HoneyDrunk.Pulse.Collector.Transport;
 using HoneyDrunk.Pulse.Contracts.Events;
 using HoneyDrunk.Telemetry.Abstractions.Abstractions;
@@ -585,7 +586,8 @@ public class SinkFailureScenarioTests
             _publisher,
             _options,
             lokiOptions: null,
-            NullLogger<IngestionPipeline>.Instance);
+            NullLogger<IngestionPipeline>.Instance,
+            new CollectorStatusTracker(TimeProvider.System));
     }
 
     /// <summary>
